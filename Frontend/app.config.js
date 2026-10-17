@@ -2,7 +2,7 @@ export default {
   name: "ASync",
   slug: "async",
   owner: "narendra78",
-  version: "1.0.0",
+  version: process.env.APP_VERSION || "1.0.0",
   runtimeVersion: { policy: "appVersion" },
   orientation: "default",
   icon: "./assets/images/icon.png",
@@ -27,6 +27,7 @@ export default {
       foregroundImage: "./assets/images/adaptive-icon.png"
     },
     predictiveBackGestureEnabled: false,
+    versionCode: process.env.APP_VERSION_CODE ? Number(process.env.APP_VERSION_CODE) : 1,
     package: "com.narendra.async",
     googleServicesFile: "./google-services.json",
     permissions: ["RECEIVE_BOOT_COMPLETED", "WAKE_LOCK"],
