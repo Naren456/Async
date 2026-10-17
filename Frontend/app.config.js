@@ -1,6 +1,6 @@
 export default {
   name: "ASync",
-  slug: "async",
+  slug: "A_Sync",
   owner: "narendra78",
   version: process.env.APP_VERSION || "1.0.0",
   runtimeVersion: { policy: "appVersion" },
