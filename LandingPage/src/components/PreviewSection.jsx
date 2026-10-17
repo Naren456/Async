@@ -48,14 +48,14 @@ function PreviewSection() {
   const [ref, inView] = useInView(0.1);
 
   return (
-    <section id="preview" className="py-20 md:py-32 relative">
+    <section id="preview" className="py-16 md:py-32 relative">
       <div className="container mx-auto px-6">
-        <div ref={ref} className={`text-center mb-16 transition-all duration-700 ${inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}>
+        <div ref={ref} className={`text-center mb-10 md:mb-16 transition-all duration-700 ${inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}>
           <h2 className="text-4xl md:text-5xl font-bold text-white mb-4">ASync, in the hands of your campus</h2>
           <p className="text-lg text-slate-400 max-w-2xl mx-auto">Real screens from ASync show how students stay on top of their work and teachers keep courses moving.</p>
         </div>
 
-        <div className="grid lg:grid-cols-[0.8fr_1.2fr] gap-8 lg:gap-16 items-center mb-16">
+        <div className="grid lg:grid-cols-[0.8fr_1.2fr] gap-8 lg:gap-16 items-center mb-10 md:mb-16">
           <div className="space-y-5">
             <h3 className="text-2xl font-semibold text-white">One place for the everyday academic loop</h3>
             <p className="text-slate-400 leading-relaxed">From the morning dashboard to an uploaded course note, every interaction is designed to reduce the mental overhead of keeping up with college.</p>
@@ -73,7 +73,7 @@ function PreviewSection() {
 
         <ScreenGallery title="For teachers" description="Publish resources and manage the course work students rely on." screens={teacherScreens} />
 
-        <div className="text-center mt-20 mb-12">
+        <div className="text-center mt-14 mb-10 md:mt-20 md:mb-12">
           <h3 className="text-2xl md:text-3xl font-bold text-white mb-2">Watch the Demo</h3>
           <p className="text-slate-400">See the full app walkthrough</p>
         </div>
