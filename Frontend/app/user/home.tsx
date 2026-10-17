@@ -227,9 +227,9 @@ const handleToggleComplete = async (assignmentId: string) => {
       if (upcomingData && upcomingData.grouped) {
         const upcomingGrouped = transformGrouped(upcomingData.grouped);
         const allUpcoming = sortGroupedAssignments(upcomingGrouped);
-        const firstDateUpcoming = sortGroupedAssignments(upcomingGrouped, true);
-        
-        setNextAssignments(firstDateUpcoming);
+
+        // Home shows only the 3 soonest upcoming assignments
+        setNextAssignments(allUpcoming.slice(0, 3));
         setTotalDeadlines(allUpcoming.length);
 
         // Schedule local notifications for these upcoming assignments
@@ -289,7 +289,7 @@ const handleToggleComplete = async (assignmentId: string) => {
         GetAssignmentsByCohort(user.cohortNo, "upcoming").then(data => {
           if (data && data.grouped) {
             const upcomingGrouped = transformGrouped(data.grouped);
-            setNextAssignments(sortGroupedAssignments(upcomingGrouped, true));
+            setNextAssignments(sortGroupedAssignments(upcomingGrouped).slice(0, 3));
             setTotalDeadlines(sortGroupedAssignments(upcomingGrouped).length);
           }
         }).catch(() => {});
