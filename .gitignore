@@ -26,3 +26,4 @@ Frontend/.expo/
 
 /LandingPage/node_modules
 /LandingPage/.env
+/LandingPage/dist
