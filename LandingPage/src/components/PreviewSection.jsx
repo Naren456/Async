@@ -29,9 +29,9 @@ function ScreenGallery({ title, description, screens }) {
         <h3 className="text-xl font-semibold text-white">{title}</h3>
         <p className="mt-1 text-sm text-slate-400">{description}</p>
       </div>
-      <div className="grid grid-cols-3 gap-3 sm:gap-5">
+      <div className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0">
         {screens.map(({ src, alt, label }) => (
-          <figure key={src} className="min-w-0">
+          <figure key={src} className="min-w-[62%] shrink-0 snap-start sm:min-w-0 sm:shrink">
             <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-xl shadow-blue-950/20">
               <img src={src} alt={alt} loading="lazy" className="aspect-[9/19.5] w-full object-cover object-top transition-transform duration-300 hover:scale-105" />
             </div>
