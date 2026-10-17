@@ -1,6 +1,24 @@
 name: Build Android APK
+
+# Manually triggered from the GitHub "Actions" tab.
+# You enter the version number when you click "Run workflow",
+# and that version is baked into the APK and the GitHub Release.
 on:
-  workflow_dispatch: # Allows you to manually trigger the build from GitHub
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.2.0 — no leading v)"
+        required: true
+        type: string
+      release_notes:
+        description: "What changed in this release (optional)"
+        required: false
+        type: string
+      prerelease:
+        description: "Mark this release as a pre-release"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -9,6 +27,10 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     env:
+      # Version entered when running the workflow -> baked into the app
+      APP_VERSION: ${{ inputs.version }}
+      # Unique, monotonically increasing integer required by Android for upgrades
+      APP_VERSION_CODE: ${{ github.run_number }}
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
       EXPO_PUBLIC_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_ANDROID_CLIENT_ID }}
       EXPO_PUBLIC_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_IOS_CLIENT_ID }}
@@ -44,17 +66,29 @@ jobs:
         working-directory: ./Frontend/android
         run: ./gradlew assembleRelease
 
+      - name: Rename APK with version
+        id: apk
+        run: |
+          SRC="Frontend/android/app/build/outputs/apk/release/app-release.apk"
+          OUT="Frontend/android/app/build/outputs/apk/release/ASync-v${{ inputs.version }}.apk"
+          mv "$SRC" "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ASync-Android-APK
-          path: Frontend/android/app/build/outputs/apk/release/app-release.apk
+          name: ASync-v${{ inputs.version }}
+          path: ${{ steps.apk.outputs.path }}
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-build-${{ github.run_number }}
-          name: Android APK Build #${{ github.run_number }}
-          files: Frontend/android/app/build/outputs/apk/release/app-release.apk
+          tag_name: v${{ inputs.version }}
+          name: ASync v${{ inputs.version }}
+          body: ${{ inputs.release_notes || format('ASync Android APK — v{0}', inputs.version) }}
+          prerelease: ${{ inputs.prerelease }}
+          make_latest: true
+          files: ${{ steps.apk.outputs.path }}
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
