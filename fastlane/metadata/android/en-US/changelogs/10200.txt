@@ -1,0 +1,3 @@
+* Redesigned screens
+* Reminders skip assignments you have completed
+* Fixed saving, sign-in and PDF problems
