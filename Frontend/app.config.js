@@ -2,7 +2,7 @@ export default {
   name: "ASync",
   slug: "A_Sync",
   owner: "narendra78",
-  version: process.env.APP_VERSION || "1.2.0",
+  version: process.env.APP_VERSION || "1.0.0",
   runtimeVersion: { policy: "appVersion" },
   orientation: "default",
   icon: "./assets/images/icon.png",
