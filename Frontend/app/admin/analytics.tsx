@@ -67,7 +67,7 @@ const AdminAnalytics = () => {
                   />
                   <StatCard 
                     title="Total App Opens" 
-                    value={stats?.totalActivities || 0} 
+                    value={stats?.activitiesToday ?? 0} 
                     color="#3B82F6" 
                     icon={<Activity size={20} color="#3B82F6"/>} 
                   />
@@ -78,7 +78,7 @@ const AdminAnalytics = () => {
                <Text className="text-white font-semibold mb-2">Engagement Rate</Text>
                <View className="flex-row items-end">
                    <Text className="text-4xl font-bold text-yellow-400">
-                     {stats?.dailyActiveUsers ? (stats.totalActivities / stats.dailyActiveUsers).toFixed(1) : 0}
+                     {stats?.dailyActiveUsers ? ((stats.activitiesToday ?? 0) / stats.dailyActiveUsers).toFixed(1) : 0}
                    </Text>
                    <Text className="text-gray-400 mb-2 ml-2">opens / user</Text>
                </View>

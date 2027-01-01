@@ -1,0 +1,25 @@
+name: Sync Assignments
+
+# Hourly because Vercel Hobby only allows daily crons.
+on:
+  schedule:
+    - cron: "7 * * * *" # off the hour, when GitHub's scheduler is less congested
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync-assignments
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger Coursera sync
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --silent --show-error --fail-with-body --max-time 120 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://async-server.vercel.app/api/coursera/sync

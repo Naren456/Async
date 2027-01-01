@@ -6,8 +6,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Alert,
 } from "react-native";
+import { Alert } from "../../utils/alert";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FileText, ArrowLeft, Trash2 } from "lucide-react-native";

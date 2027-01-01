@@ -1,17 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from "react-native";
+import { Alert } from "../../utils/alert";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CreateSubject, UpdateSubject } from "../../api/apiCall";
-import { useSelector } from "react-redux";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Dropdown } from "../../components/Dropdown";
 
@@ -50,20 +49,9 @@ const SubjectForm: React.FC<SubjectFormProps> = ({
   const onSuccess = propOnSuccess || (() => router.back());
   const onCancel = propOnCancel || (() => router.back());
 
-  const [form, setForm] = useState<SubjectFormData>({
-    code: "",
-    name: "",
-    semester: 1,
-    term: 1,
-  });
+  const [form, setForm] = useState<SubjectFormData>(initialData ?? { code: "", name: "", semester: 1, term: 1 });
 
   const [loading, setLoading] = useState(false);
-  const user = useSelector((state: any) => state.user);
-
-  // Prefill initialData in edit mode
-  useEffect(() => {
-    if (initialData) setForm(initialData);
-  }, [initialData]);
 
   const handleChange = (key: keyof SubjectFormData, value: string) => {
     if (key === "semester" || key === "term") {
@@ -98,8 +86,6 @@ const SubjectForm: React.FC<SubjectFormProps> = ({
       setLoading(false);
     }
   };
-
-  const fields: (keyof SubjectFormData)[] = ["code", "name", "semester", "term"];
 
   return (
     <SafeAreaView className="flex-1 bg-[#08090B]">

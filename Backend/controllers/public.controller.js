@@ -7,14 +7,14 @@ export const savePushSubscription = async (req, res) => {
     const p256dh = subscription?.keys?.p256dh;
     const auth = subscription?.keys?.auth;
 
-    if (!endpoint || !p256dh || !auth) {
+    if (![endpoint, p256dh, auth].every((v) => v && typeof v === "string") || !endpoint.startsWith("https://")) {
       return res.status(400).json({ message: "A valid Web Push subscription is required" });
     }
 
     await prisma.webPushSubscription.upsert({
       where: { endpoint },
-      update: { p256dh, auth, source: source || "unknown" },
-      create: { endpoint, p256dh, auth, source: source || "unknown" },
+      update: { p256dh, auth, source: String(source || "unknown").slice(0, 50) },
+      create: { endpoint, p256dh, auth, source: String(source || "unknown").slice(0, 50) },
     });
 
     return res.status(201).json({ message: "Push subscription saved" });

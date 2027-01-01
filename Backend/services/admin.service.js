@@ -10,7 +10,8 @@ export const getStats = async () => {
     totalAssignments,
     activeCohorts,
     dauCount,
-    totalActivities
+    totalActivities,
+    activitiesToday
   ] = await Promise.all([
     prisma.user.count(),
     prisma.subject.count(),
@@ -24,7 +25,8 @@ export const getStats = async () => {
         }
       }
     }),
-    prisma.userActivity.count()
+    prisma.userActivity.count(),
+    prisma.userActivity.count({ where: { createdAt: { gte: today } } })
   ]);
 
   return {
@@ -33,7 +35,8 @@ export const getStats = async () => {
     totalAssignments,
     activeCohorts,
     dailyActiveUsers: dauCount.length,
-    totalActivities
+    totalActivities,
+    activitiesToday
   };
 };
 

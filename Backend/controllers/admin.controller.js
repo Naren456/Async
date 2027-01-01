@@ -35,6 +35,7 @@ export const sendNotification = async (req, res) => {
     if (typeof title !== 'string' || title.length > 100) return res.status(400).json({ message: "Invalid title (max 100 chars)" });
     if (typeof body !== 'string' || body.length > 500) return res.status(400).json({ message: "Invalid body (max 500 chars)" });
 
+    let sent = 0;
     const tokens = await adminService.sendNotificationToCohort(cohort, title, body);
     
     if (tokens.length > 0) {
@@ -46,12 +47,13 @@ export const sendNotification = async (req, res) => {
         const notifications = chunk.map(token => sendPushNotification(token, title, body));
         const results = await Promise.allSettled(notifications);
         results.forEach((r, idx) => {
+          if (r.status === 'fulfilled' && r.value) sent++;
           if (r.status === 'rejected' && process.env.NODE_ENV !== "production") console.error(`Failed token ${chunk[idx]}:`, r.reason);
         });
       }
     }
 
-    res.status(200).json({ message: `Notification sent to ${tokens.length} users` });
+    res.status(200).json({ message: `Notification sent to ${sent} of ${tokens.length} users` });
   } catch (error) {
     if (process.env.NODE_ENV !== "production") console.error("Error sending notification:", error);
     res.status(500).json({ message: "Server error sending notification" });

@@ -74,6 +74,11 @@ export const UpdatePushToken = async (pushToken) => {
   }
 };
 
+export const ClearPushToken = async () => {
+  // Short timeout: this runs during sign-out and must not hold it up
+  await client.delete(ENDPOINTS.AUTH.PUSH_TOKEN, { timeout: 4000 });
+};
+
 export const SendTestNotification = async () => {
   try {
     const response = await client.post(ENDPOINTS.AUTH.TEST_NOTIFICATION);

@@ -1,6 +1,6 @@
 import { CalendarDays, CheckCircle2, Pen, Trash2, Circle } from "lucide-react-native";
 import React from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 interface AssignmentCardProps {
   title: string;

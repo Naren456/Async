@@ -1,33 +1,48 @@
-import { Stack, SplashScreen } from "expo-router";
+import { Stack, SplashScreen, usePathname, useRouter } from "expo-router";
 import "./global.css";
-import { Provider } from 'react-redux';
+import { Provider, useSelector } from 'react-redux';
 import { store } from '../store/store';
-import * as SecureStore from "../utils/secureStore"
-import { useDispatch } from "react-redux";
 import { SyncProgressOverlay } from "../components/SyncProgressOverlay";
 
 
 import { usePushNotifications } from "../hooks/usePushNotifications";
-import { useSelector } from "react-redux";
 import { UpdatePushToken } from "../api/apiCall";
 
 
 import { useEffect } from "react";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { Platform } from "react-native";
+import { setSessionExpiredHandler } from "../api/client";
+import { clearSession } from "../utils/session";
 import { registerBackgroundSync, setBackgroundUser } from "../utils/backgroundSync";
 
 SplashScreen.preventAutoHideAsync();
+
+// Longest the native splash may stay up while the session check in index.tsx runs
+const MAX_SPLASH_MS = 2500;
 
 function AppLayout() {
 
   const { expoPushToken, requestWebPushPermission } = usePushNotifications();
   const user = useSelector((state: any) => state.user);
+  const router = useRouter();
 
   useEffect(() => {
-    // Hide the splash screen once the layout is mounted
-    SplashScreen.hideAsync();
+    setSessionExpiredHandler(async () => {
+      await clearSession();
+      router.replace("/welcome");
+    });
+    return () => setSessionExpiredHandler(null);
+  }, [router]);
 
+  // Keep the splash up until index.tsx ("/") has redirected to a real screen
+  const isCheckingSession = usePathname() === "/";
+  useEffect(() => {
+    const timer = setTimeout(() => SplashScreen.hideAsync(), isCheckingSession ? MAX_SPLASH_MS : 0);
+    return () => clearTimeout(timer);
+  }, [isCheckingSession]);
+
+  useEffect(() => {
     // Register service worker and inject manifest for PWA on web
     if (Platform.OS === "web") {
       if ("serviceWorker" in navigator) {
@@ -64,7 +79,9 @@ function AppLayout() {
     const vapid = process.env.EXPO_PUBLIC_WEB_PUSH_VAPID_PUBLIC_KEY;
     if (!vapid) return;
     // Don't auto-prompt on every load - only if permission is default
-    if (typeof window !== "undefined" && window.Notification && Notification.permission === "default") {
+    // iPhone browsers have no Notification API outside installed web apps
+    if (!("Notification" in window)) return;
+    if (Notification.permission === "default") {
       // Defer to avoid blocking splash
       const t = setTimeout(async () => {
         const sub = await requestWebPushPermission(vapid);
@@ -130,7 +147,7 @@ function AppLayout() {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#08090B" } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="welcome" />
         <Stack.Screen name="user" />

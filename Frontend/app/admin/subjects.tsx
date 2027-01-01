@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { Text, View, TouchableOpacity, ActivityIndicator, Alert, FlatList } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { Text, View, TouchableOpacity, ActivityIndicator, FlatList } from 'react-native';
+import { Alert } from '../../utils/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { ArrowLeft } from 'lucide-react-native';
 import { GetSubjects, DeleteSubject } from '../../api/apiCall';
@@ -27,17 +28,7 @@ const AdminSubjects = () => {
   const [selectedSemester, setSelectedSemester] = useState<number | undefined>();
   const [selectedTerm, setSelectedTerm] = useState<number | undefined>();
 
-  useEffect(() => {
-    if (!user?.id) return;
-    if (user?.role !== 'TEACHER') {
-      Alert.alert('Access Denied', 'Admin access required');
-      router.replace('/');
-      return;
-    }
-    loadSubjects();
-  }, [user?.id, user?.role]);
-
-  const loadSubjects = async () => {
+  const loadSubjects = useCallback(async () => {
     setLoading(true);
     try {
       const data = await GetSubjects();
@@ -47,7 +38,18 @@ const AdminSubjects = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // On focus, so changes made in the form show up
+  useFocusEffect(useCallback(() => {
+    if (!user?.id) return;
+    if (user?.role !== 'TEACHER') {
+      Alert.alert('Access Denied', 'Admin access required');
+      router.replace('/');
+      return;
+    }
+    loadSubjects();
+  }, [user?.id, user?.role, loadSubjects, router]));
 
   const handleDelete = async (code: string) => {
     Alert.alert('Confirm Delete', 'Are you sure you want to delete this subject?', [

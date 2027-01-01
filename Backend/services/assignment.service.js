@@ -11,33 +11,52 @@ const formatDateKey = (date) => {
   return `${day}-${month}-${year}`;
 };
 
-export const createAssignment = async (data) => {
-  const { title, dueDate, cohortNo, subjectCode, link, openingDate } = data;
+const parseDate = (value, field) => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (isNaN(date)) throw { status: 400, message: `Invalid ${field}` };
+  return date;
+};
+
+// Shared by create and update, so both accept exactly the same input
+const validateAssignment = async ({ title, dueDate, cohortNo, subjectCode, link, openingDate }) => {
   if (!title || typeof title !== 'string' || !title.trim()) throw { status: 400, message: "Title is required" };
   const cohortNum = Number(cohortNo);
-  if (isNaN(cohortNum)) throw { status: 400, message: "Invalid cohortNo" };
+  if (!Number.isInteger(cohortNum)) throw { status: 400, message: "Invalid cohortNo" };
   const cohortExists = await prisma.cohort.findUnique({ where: { cohortNo: cohortNum } });
   if (!cohortExists) throw { status: 400, message: "Cohort does not exist" };
-  const subjectExists = await prisma.subject.findUnique({ where: { code: subjectCode } });
+  const subjectExists = await prisma.subject.findUnique({ where: { code: String(subjectCode) } });
   if (!subjectExists) throw { status: 400, message: "Subject code does not exist" };
   if (link && !/^https?:\/\/.+/i.test(link)) throw { status: 400, message: "Invalid link URL" };
 
-  try {
-    const assignment = await prisma.assignment.create({
-      data: {
-        title: title.trim(),
-        dueDate: dueDate ? new Date(dueDate) : null,
-        openingDate: openingDate ? new Date(openingDate) : null,
-        cohortNo: cohortNum,
-        subjectCode,
-        link: link || "",
-      },
-    });
-    return assignment;
-  } catch (e) {
-    if (e.code === 'P2002') throw { status: 409, message: "Assignment with same title/cohort/subject already exists" };
-    throw e;
-  }
+  return {
+    title: title.trim(),
+    dueDate: parseDate(dueDate, "dueDate"),
+    openingDate: parseDate(openingDate, "openingDate"),
+    cohortNo: cohortNum,
+    subjectCode: String(subjectCode),
+    link: link || "",
+  };
+};
+
+const rethrowDuplicate = (e) => {
+  if (e.code === 'P2002') throw { status: 409, message: "Assignment with same title/cohort/subject already exists" };
+  throw e;
+};
+
+export const createAssignment = async (input) => {
+  const data = await validateAssignment(input);
+  return prisma.assignment.create({ data }).catch(rethrowDuplicate);
+};
+
+export const updateAssignment = async (id, updates) => {
+  const existing = await prisma.assignment.findUnique({ where: { id } });
+  if (!existing) throw { status: 404, message: "Assignment not found" };
+
+  const data = await validateAssignment({ ...existing, ...updates });
+  // A new deadline needs new reminders
+  if (data.dueDate?.getTime() !== existing.dueDate?.getTime()) data.notificationSentAt = null;
+  return prisma.assignment.update({ where: { id }, data }).catch(rethrowDuplicate);
 };
 
 export const getAssignmentsByCohort = async (cohortNo, userId, filter = "all") => {
@@ -126,30 +145,23 @@ export const deleteAssignment = async (id) => {
 };
 
 
-export const toggleAssignmentCompletion = async(userId , assignmentId)=>{
-  // Verify assignment exists
+/**
+ * Sets completion to `completed`. Older app versions don't send it, so then the stored value is flipped;
+ * that can go the wrong way when the app's copy is out of date.
+ */
+export const toggleAssignmentCompletion = async (userId, assignmentId, completed) => {
   const assignment = await prisma.assignment.findUnique({ where: { id: assignmentId }, select: { id: true } });
   if (!assignment) throw { status: 404, message: "Assignment not found" };
 
-  // Atomic upsert to avoid race
-  const existing = await prisma.userAssignment.findUnique({where:{userId_assignmentId:{userId , assignmentId}}});
-  if(existing){
-    return await prisma.userAssignment.update({
-      where :{id:existing.id},
-      data:{completed:!existing.completed}
-    });
-  } else {
-    try {
-      return await prisma.userAssignment.create({
-        data:{userId,assignmentId,completed:true}
-      });
-    } catch (e) {
-      if (e.code === 'P2002') {
-        // Concurrent create, retry as update
-        const found = await prisma.userAssignment.findUnique({ where: { userId_assignmentId: { userId, assignmentId } } });
-        return await prisma.userAssignment.update({ where: { id: found.id }, data: { completed: !found.completed } });
-      }
-      throw e;
-    }
+  const where = { userId_assignmentId: { userId, assignmentId } };
+  let value = completed;
+  if (typeof value !== 'boolean') {
+    const existing = await prisma.userAssignment.findUnique({ where });
+    value = !existing?.completed;
   }
+  return prisma.userAssignment.upsert({
+    where,
+    update: { completed: value },
+    create: { userId, assignmentId, completed: value },
+  });
 };

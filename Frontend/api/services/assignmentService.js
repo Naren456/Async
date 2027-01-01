@@ -57,9 +57,9 @@ export const GetAssignmentsByCohort = async (cohortNo, filter = 'all') => {
   }
 };
 
-export const toggleAssignmentCompletion = async (assignmentId) => {
+export const toggleAssignmentCompletion = async (assignmentId, completed) => {
   try {
-    const response = await client.post(`${ENDPOINTS.ASSIGNMENTS.BASE}/toggle-completion`,{assignmentId});
+    const response = await client.post(`${ENDPOINTS.ASSIGNMENTS.BASE}/toggle-completion`,{ assignmentId, completed });
     return response.data;
   } catch (error) {
     throw error.response?.data || { message: 'Failed to update status' };

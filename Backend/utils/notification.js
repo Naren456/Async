@@ -2,11 +2,12 @@ import { Expo } from 'expo-server-sdk';
 
 let expo = new Expo();
 
+/** Resolves to true only if Expo accepted the notification */
 export const sendPushNotification = async (pushToken, title, body, data = {}) => {
   if (!Expo.isExpoPushToken(pushToken)) {
     if (process.env.NODE_ENV !== "production") console.error(`Push token ${pushToken} is not a valid Expo push token`);
     // Optionally clean up invalid token: prisma.user.updateMany where pushToken
-    return;
+    return false;
   }
 
   const messages = [];
@@ -30,5 +31,5 @@ export const sendPushNotification = async (pushToken, title, body, data = {}) =>
     }
   }
   
-  return tickets;
+  return tickets.some((t) => t.status === 'ok');
 };

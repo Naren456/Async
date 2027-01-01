@@ -1,7 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GetAssignmentsByCohort, GetUserSubjectsWithNotes } from '../api/apiCall';
-import { showSyncProgress, updateSyncProgress, hideSyncProgress, failSyncProgress } from "./syncProgress";
-import { showSystemSyncStart, updateSystemSyncProgress, hideSystemSyncProgress, showSystemSyncError } from "./syncNotification";
 
 export class DataManager {
     // Lock gatekeeper flag to prevent concurrent duplicate initialization bursts
@@ -30,16 +28,9 @@ export class DataManager {
      * Fetch assignments from API and update cache.
      * Returns the fresh data.
      */
-    static async syncAssignments(cohortNo: string, withProgress = false) {
+    static async syncAssignments(cohortNo: string) {
         try {
-            if (withProgress) {
-              showSyncProgress("Fetching assignments...", "assignments");
-              updateSyncProgress(10, "Fetching assignments...");
-              showSystemSyncStart();
-              updateSystemSyncProgress(10, "Fetching assignments");
-            }
             const data = await GetAssignmentsByCohort(cohortNo);
-            if (withProgress) { updateSyncProgress(45, "Saving assignments...", "assignments"); updateSystemSyncProgress(45, "Saving assignments"); }
             if (data && data.grouped) {
                 await AsyncStorage.setItem(this.KEYS.ASSIGNMENTS(cohortNo), JSON.stringify(data.grouped));
                 return data.grouped;
@@ -93,11 +84,9 @@ export class DataManager {
     /**
      * Fetch subjects from API and update cache.
      */
-    static async syncSubjects(userId: string, withProgress = false) {
+    static async syncSubjects(userId: string) {
         try {
-            if (withProgress) { updateSyncProgress(55, "Fetching subjects...", "subjects"); updateSystemSyncProgress(55, "Fetching subjects"); }
             const data = await GetUserSubjectsWithNotes(userId);
-            if (withProgress) { updateSyncProgress(85, "Saving subjects...", "subjects"); updateSystemSyncProgress(85, "Saving subjects"); }
             if (data) {
                 await AsyncStorage.setItem(this.KEYS.SUBJECTS(userId), JSON.stringify(data));
                 return data;
@@ -130,18 +119,12 @@ export class DataManager {
         this.isFetching = true;
         console.log('DataManager: Starting pre-fetch for user', user.name || user.email);
 
-        const isForegroundSync = !this.isFetching; // show progress only for user-initiated first sync
-        if (isForegroundSync) {
-          showSyncProgress("Syncing your data...", "assignments");
-          showSystemSyncStart();
-        }
-
         const promises = [];
 
         // 1. Assignments
         if (user.cohortNo) {
             promises.push(
-                this.syncAssignments(user.cohortNo, isForegroundSync)
+                this.syncAssignments(user.cohortNo)
                     .then(() => console.log('DataManager: Assignments pre-fetched.'))
                     .catch(err => console.error('DataManager: Failed to pre-fetch assignments:', err))
             );
@@ -151,26 +134,14 @@ export class DataManager {
         const userId = user.id || user._id;
         if (userId) {
             promises.push(
-                this.syncSubjects(userId, isForegroundSync)
+                this.syncSubjects(userId)
                     .then(() => console.log('DataManager: Subjects pre-fetched.'))
                     .catch(err => console.error('DataManager: Failed to pre-fetch subjects:', err))
             );
         }
 
         try {
-            const results = await Promise.allSettled(promises);
-            const anyOk = results.some(r => r.status === "fulfilled" && r.value);
-            const count = anyOk ? Object.keys(results[0] as any).length : 0;
-            if (isForegroundSync) {
-              if (anyOk) {
-                updateSyncProgress(100, "All caught up ✓", "done");
-                hideSystemSyncProgress("All caught up ✓");
-                hideSyncProgress(900);
-              } else {
-                failSyncProgress("Sync failed - check internet");
-                showSystemSyncError("Check your internet connection");
-              }
-            }
+            await Promise.allSettled(promises);
         } finally {
             // Unlock the sequence once all pending promises have fully completed
             this.isFetching = false;

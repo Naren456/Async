@@ -2,10 +2,21 @@ import prisma from "../config/db.js";
 import bcrypt from "bcryptjs";
 import { generateToken } from "../config/token.js";
 import { OAuth2Client } from "google-auth-library";
-import jwt from "jsonwebtoken";
+import { Expo } from "expo-server-sdk";
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const client = new OAuth2Client(GOOGLE_CLIENT_ID);
+
+// Never send the password hash to clients
+const toPublicUser = ({ password, ...user }) => user;
+
+// Returns null for an empty value, so callers can clear the field
+const parseInRange = (value, min, max, message) => {
+  if (value === null) return null;
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < min || num > max) throw { status: 400, message };
+  return num;
+};
 
 const determineCohort = (email) => {
   const normalizedEmail = (email || "").toLowerCase().trim();
@@ -44,7 +55,7 @@ export const signupUser = async (userData) => {
   // SECURITY: ignore client-supplied role - always create as STUDENT
   const normalizedEmail = (email || "").toLowerCase().trim();
 
-  if (!password || password.length < 6) {
+  if (typeof password !== 'string' || password.length < 6) {
     throw { status: 400, message: "Password must be at least 6 characters" };
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
@@ -76,13 +87,13 @@ export const signupUser = async (userData) => {
       password: hashedPassword,
       cohortNo: assignedCohort,
       role: "STUDENT",
-      semester: semester !== undefined ? Number(semester) : 1,
-      term: term !== undefined ? Number(term) : 1,
+      semester: parseInRange(semester ?? 1, 1, 8, "Invalid semester (1-8)"),
+      term: parseInRange(term ?? 1, 1, 4, "Invalid term (1-4)"),
     },
   });
 
   const token = generateToken(user);
-  return { user, token };
+  return { user: toPublicUser(user), token };
 };
 
 export const signinUser = async (email, password) => {
@@ -94,11 +105,11 @@ export const signinUser = async (email, password) => {
     throw { status: 400, message: "This account uses Google Sign-In. Please sign in with Google." };
   }
 
-  const isMatch = await bcrypt.compare(password, user.password);
+  const isMatch = await bcrypt.compare(String(password), user.password);
   if (!isMatch) throw { status: 400, message: "Invalid credentials" };
 
   const token = generateToken(user);
-  return { user, token };
+  return { user: toPublicUser(user), token };
 };
 
 export const googleSigninUser = async (idToken) => {
@@ -111,6 +122,9 @@ export const googleSigninUser = async (idToken) => {
       process.env.IOS_CLIENT_ID, // iOS Client ID
       process.env.CHROME_EXTENSION_CLIENT_ID, // Chrome Extension Client ID
     ].filter(Boolean), // Cleans out any unassigned or undefined environment fields safely
+  }).catch((e) => {
+    console.warn("Google token rejected:", e.message);
+    throw { status: 401, message: "Google sign-in failed. Please try again." };
   });
   
   const payload = ticket.getPayload();
@@ -123,6 +137,9 @@ export const googleSigninUser = async (idToken) => {
 
   const { sub: googleId, email: rawEmail, name, picture: profilePic } = payload;
   const email = (rawEmail || "").toLowerCase().trim();
+  if (!email || !payload.email_verified) {
+    throw { status: 401, message: "Your Google email address is not verified." };
+  }
   if (process.env.NODE_ENV !== "production") console.log(`Google Sign-In successful for: ${email} (ID: ${googleId})`);
 
   let user = await prisma.user.findUnique({ where: { googleId } });
@@ -179,7 +196,7 @@ export const googleSigninUser = async (idToken) => {
   }
 
   const token = generateToken(user);
-  return { user, token };
+  return { user: toPublicUser(user), token };
 };
 
 export const getUserProfile = async (userId) => {
@@ -216,9 +233,12 @@ export const updateUserProfile = async (userId, updates) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw { status: 400, message: "Invalid email format" };
     const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existing && existing.id !== userId) throw { status: 400, message: "Email already in use" };
-    const cohortCheck = determineCohort(normalizedEmail);
-    if (!cohortCheck) throw { status: 400, message: "Email domain not authorized" };
-    data.email = normalizedEmail;
+    // The app always sends the email, so only check it when it changes: existing accounts
+    // outside the student domains (e.g. teachers) must still be able to edit their profile
+    if (!existing) {
+      if (!determineCohort(normalizedEmail)) throw { status: 400, message: "Email domain not authorized" };
+      data.email = normalizedEmail;
+    }
   }
   if (cohortNo !== undefined) {
     if (cohortNo === null) data.cohortNo = null;
@@ -231,20 +251,10 @@ export const updateUserProfile = async (userId, updates) => {
     }
   }
   if (semester !== undefined) {
-    if (semester === null) data.semester = null;
-    else {
-      const num = Number(semester);
-      if (isNaN(num) || num < 1 || num > 8) throw { status: 400, message: "Invalid semester (1-8)" };
-      data.semester = num;
-    }
+    data.semester = parseInRange(semester, 1, 8, "Invalid semester (1-8)");
   }
   if (term !== undefined) {
-    if (term === null) data.term = null;
-    else {
-      const num = Number(term);
-      if (isNaN(num) || num < 1 || num > 4) throw { status: 400, message: "Invalid term (1-4)" };
-      data.term = num;
-    }
+    data.term = parseInRange(term, 1, 4, "Invalid term (1-4)");
   }
   if (cgr !== undefined) {
     if (cgr === null) data.cgr = null;
@@ -265,12 +275,18 @@ export const updateUserProfile = async (userId, updates) => {
     data,
   });
 
-  return updated;
+  return toPublicUser(updated);
 };
 
 export const updateUserPushToken = async (userId, pushToken) => {
-  await prisma.user.update({
-    where: { id: userId },
-    data: { pushToken },
-  });
+  if (pushToken === null) {
+    await prisma.user.update({ where: { id: userId }, data: { pushToken: null } });
+    return;
+  }
+  if (!Expo.isExpoPushToken(pushToken)) throw { status: 400, message: "Invalid push token" };
+  // A phone belongs to whoever signed in last, otherwise it also gets the previous user's reminders
+  await prisma.$transaction([
+    prisma.user.updateMany({ where: { pushToken, id: { not: userId } }, data: { pushToken: null } }),
+    prisma.user.update({ where: { id: userId }, data: { pushToken } }),
+  ]);
 };

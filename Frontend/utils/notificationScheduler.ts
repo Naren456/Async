@@ -6,12 +6,12 @@ export type Assignment = {
     title: string;
     subject: string;
     isoDate: string;
-    displayDate: string;
     link: string;
+    Completed: boolean;
 };
 
-// Identifier for our specific notification group
-const NOTIFICATION_GROUP_ID = 'assignment_reminder';
+// iOS keeps at most 64 pending notifications per app
+const MAX_REMINDERS = 60;
 
 // Notification handler is set in hooks/usePushNotifications.ts to avoid duplicate registration - do not set here
 // If no hook is used, fallback handler:
@@ -19,7 +19,6 @@ if (Platform.OS !== "web") {
   try {
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
-          shouldShowAlert: true,
           shouldPlaySound: true,
           shouldSetBadge: false,
           shouldShowBanner: true,
@@ -38,15 +37,29 @@ if (Platform.OS !== "web") {
  * If you have other local notifications, you might want to store notification IDs 
  * in AsyncStorage or filter by content/category if Expo supports it.
  */
-export const cancelAllAssignmentNotifications = async () => {
-    if (Platform.OS === "web") return;
+const cancelAll = async () => {
     try {
         await Notifications.cancelAllScheduledNotificationsAsync();
-        console.log('Cancelled all previous local notifications.');
     } catch (error) {
         console.error('Error cancelling notifications:', error);
     }
 };
+
+// Jobs run one at a time: overlapping cancel/schedule calls would leave duplicate or stale reminders
+let queue: Promise<void> = Promise.resolve();
+const enqueue = (job: () => Promise<void>) => {
+    queue = queue.then(job).catch(error => console.error('Error updating reminders:', error));
+    return queue;
+};
+
+export const cancelAllAssignmentNotifications = async () => {
+    if (Platform.OS === "web") return;
+    scheduledKey = null;
+    await enqueue(cancelAll);
+};
+
+// What the current reminders were built from, so repeated syncs don't rebuild identical ones
+let scheduledKey: string | null = null;
 
 /**
  * Schedules reminders for a list of assignments.
@@ -54,17 +67,34 @@ export const cancelAllAssignmentNotifications = async () => {
  * 1. 24 hours before deadline
  * 2. 30 minutes before deadline
  */
-export const scheduleAssignmentNotifications = async (assignments: Assignment[]) => {
+export const scheduleAssignmentNotifications = async (allAssignments: Assignment[]) => {
     if (Platform.OS === "web") return;
+    const assignments = allAssignments.filter(a => a.isoDate && !a.Completed && new Date(a.isoDate).getTime() > Date.now());
+
+    // Includes today's date because only the next few days are ever scheduled.
+    // Set before the first await: two overlapping calls would otherwise schedule everything twice.
+    const key = JSON.stringify([
+        new Date().toDateString(),
+        ...assignments.map(a => [a.id, a.isoDate, a.title, a.subject, a.link]),
+    ]);
+    if (key === scheduledKey) return;
+    scheduledKey = key;
+    await enqueue(() => replaceReminders(assignments));
+};
+
+const replaceReminders = async (assignments: Assignment[]) => {
     // 1. Request permissions first (redundant if already asked, but good practice)
     const { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') {
         const { status: newStatus } = await Notifications.requestPermissionsAsync();
-        if (newStatus !== 'granted') return;
+        if (newStatus !== 'granted') {
+            scheduledKey = null; // try again on the next sync
+            return;
+        }
     }
 
     // 2. Clear old ones to prevent duplicates
-    await cancelAllAssignmentNotifications();
+    await cancelAll();
 
     const now = new Date();
 
@@ -80,7 +110,7 @@ export const scheduleAssignmentNotifications = async (assignments: Assignment[])
 
     const tenDaysFromNow = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000);
 
-    const toSchedule: Array<{ assignment: Assignment; triggerDate: Date; title: string; body: string }> = [];
+    const toSchedule: { assignment: Assignment; triggerDate: Date; title: string; body: string }[] = [];
     for (const assignment of assignments) {
         if (!assignment.isoDate) continue;
         const dueDate = new Date(assignment.isoDate);
@@ -102,8 +132,10 @@ export const scheduleAssignmentNotifications = async (assignments: Assignment[])
             }
         }
     }
+    // Soonest first, so the limit only drops the furthest reminders
+    toSchedule.sort((a, b) => a.triggerDate.getTime() - b.triggerDate.getTime());
     // Batch schedule without sequential await blocking UI
-    await Promise.allSettled(toSchedule.map(t => scheduleNotification(t.assignment, t.triggerDate, t.title, t.body)));
+    await Promise.allSettled(toSchedule.slice(0, MAX_REMINDERS).map(t => scheduleNotification(t.assignment, t.triggerDate, t.title, t.body)));
 };
 
 const scheduleNotification = async (

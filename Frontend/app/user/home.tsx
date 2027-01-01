@@ -1,310 +1,121 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { useFocusEffect } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { useFocusEffect, useRouter } from "expo-router";
 import {
-  Text,
-  View,
-  ScrollView,
-  ActivityIndicator,
-  RefreshControl,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useSelector } from "react-redux";
-import {
-  BookOpen,
-  Calendar,
-  ClipboardList,
-  GraduationCap,
-  Clock,
+  Calendar, ChartNoAxesColumnIncreasing, ChevronRight, Globe, GraduationCap, PartyPopper, User,
 } from "lucide-react-native";
-import { useRouter } from "expo-router";
-import AssignmentCard from "../../components/AssignmentCard";
-import StatCard from "../../components/StatCard";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSelector } from "react-redux";
+import AssignmentRow from "../../components/AssignmentRow";
+import ProgressRing from "../../components/ProgressRing";
 import { Toast } from "../../components/Toast";
+import { TAB_BAR_HEIGHT } from "../../constants/layout";
 import useFeedback from "../../hooks/useFeedback";
+import { toggleAssignmentCompletion } from "../../api/services/assignmentService";
+import {
+  Assignment, daysLeftLabel, flattenAssignments, formatDay, formatTime, formatWeekday, getNextDeadline, isUpcoming,
+} from "../../utils/assignments";
 import { DataManager } from "../../utils/DataManager";
 import { scheduleAssignmentNotifications } from "../../utils/notificationScheduler";
-import { toggleAssignmentCompletion } from "../../api/services/assignmentService";
-import { GetAssignmentsByCohort } from "../../api/apiCall";
+import { openErp } from "../../utils/openErp";
+import { failSyncProgress, hideSyncProgress, showSyncProgress, updateSyncProgress } from "../../utils/syncProgress";
 
-// --- Types ---
-export type Assignment = {
-  id: string;
-  title: string;
-  subject: string;
-  isoDate: string;
-  displayDate: string;
-  link: string;
-  Completed: boolean;
-};
-
-type GroupedAssignments = Record<string, Assignment[]>;
-
-// --- Helper: Sort grouped assignments ---
-export const sortGroupedAssignments = (grouped: GroupedAssignments, limitToFirstDate: boolean = false) => {
-  if (!grouped || Object.keys(grouped).length === 0) return [];
-
-  const parseDate = (dateStr: string) => {
-    const [day, monthStr, year] = dateStr.split("-");
-    const monthMap: Record<string, number> = {
-      Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5,
-      Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
-    };
-    return new Date(Number(year), monthMap[monthStr], Number(day));
-  };
-
-  const sortedDates = Object.keys(grouped).sort(
-    (a, b) => parseDate(a).getTime() - parseDate(b).getTime()
-  );
-
-  if (limitToFirstDate && sortedDates.length > 0) {
-    return grouped[sortedDates[0]] || [];
-  }
-
-  return sortedDates.flatMap(date => grouped[date] || []);
-};
-
-// --- Transform API response ---
-const transformGrouped = (grouped: any): GroupedAssignments => {
-  const result: GroupedAssignments = {};
-  Object.entries(grouped || {}).forEach(([date, items]: any) => {
-    result[date] = (items as any[]).map((a: any) => {
-      const iso = a.dueDate ? new Date(a.dueDate).toISOString() : "";
-      const display = a.dueDate
-        ? new Date(a.dueDate).toLocaleString(undefined, {
-            year: "numeric",
-            month: "short",
-            day: "2-digit",
-            hour: "2-digit",
-            minute: "2-digit",
-          })
-        : "No due date";
-
-      return {
-        id: a.id,
-        title: a.title,
-        subject: a.subject?.name || a.subject?.code || "Subject",
-        link: a.link || "",
-        isoDate: iso,
-        displayDate: display,
-        Completed: a.Completed || false
-      } as Assignment;
-    });
-  });
-  return result;
-};
-
-
+const StatTile = ({ icon, value, label }: { icon: React.ReactNode; value: string | number; label: string }) => (
+  <View className="flex-1 items-center py-3 rounded-2xl bg-[#101216] border border-white/10">
+    {icon}
+    <Text className="text-white text-2xl font-bold mt-1">{value}</Text>
+    <Text className="text-gray-300 text-xs">{label}</Text>
+  </View>
+);
 
 const UserDashboard = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const user = useSelector((state: any) => state.user);
-  const [assgin, Setassign] = useState(0)
-  const [loading, setLoading] = useState(false);
+  const cohortNo = user?.cohortNo;
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [stats, setStats] = useState({
-    totalSubjects: 0,
-    totalAssignments: 0,
-    upcomingDeadlines: 0,
-    cpg: 0,
-    trends: { subjects: 0, assignments: 0, deadlines: 0, cpg: 0 },
-  });
-  const [groupedAssignments, setGroupedAssignments] = useState<GroupedAssignments>({});
-  const [nextAssignments, setNextAssignments] = useState<Assignment[]>([]);
-  const [totalDeadlines, setTotalDeadlines] = useState(0);
-  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const { playSuccessSound } = useFeedback();
   const [toast, setToast] = useState({ visible: false, message: "", type: "info" as "success" | "error" | "info" });
 
-  const showToast = (message: string, type: "success" | "error" | "info" = "info") => {
-    setToast({ visible: true, message, type });
-  };
+  const loadFromCache = useCallback(async () => {
+    if (!cohortNo) return false;
+    const cached = await DataManager.getAssignments(cohortNo);
+    if (!cached) return false;
+    setAssignments(flattenAssignments(cached));
+    setLoading(false);
+    return true;
+  }, [cohortNo]);
 
-  const hideToast = () => {
-    setToast((prev) => ({ ...prev, visible: false }));
-  };
-
-const handleToggleComplete = async (assignmentId: string) => {
-  try {
-    // 1. Find if we are completing it
-    const currentItem = nextAssignments.find(a => a.id === assignmentId);
-    const isCompleting = currentItem ? !currentItem.Completed : false;
-
-    // 2. Optimistic update for nextAssignments
-    setNextAssignments((prev) => 
-      prev.map((item) => 
-        item.id === assignmentId ? { ...item, Completed: !item.Completed } : item
-      )
-    );
-    
-    if (isCompleting) {
-      showToast("Assignment Completed! Great job!", "success");
-      playSuccessSound();
+  const sync = useCallback(async (showProgress: boolean) => {
+    if (!cohortNo) {
+      setLoading(false);
+      return;
     }
-    
-    // Update cache so other screens see the change
-    await DataManager.updateAssignmentCompletion(user.cohortNo, assignmentId, isCompleting);
-
-    await toggleAssignmentCompletion(assignmentId);
-  } catch (err) {
-    showToast("Failed to update status", "error");
-    loadDashboard(); // Revert on error
-  }
-};
-
-  useEffect(() => {
-    // Fix: hide initial loading as soon as data is ready, with max 3s fallback
-    if (!isInitialLoading) return;
-    if (Object.keys(groupedAssignments).length > 0 || nextAssignments.length > 0) {
-      setIsInitialLoading(false);
-    }
-  }, [groupedAssignments, nextAssignments]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsInitialLoading(false);
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const loadDashboard = async () => {
-    if (!user?.cohortNo) return;
-    
-    // 1. Try to load from cache first
-    let hasLoadedFromCache = false;
+    // In-app progress only: the user is looking at the screen, so no phone notifications
+    if (showProgress) showSyncProgress("Syncing assignments...", "assignments");
     try {
-      const cached = await DataManager.getAssignments(user.cohortNo);
-      if (cached) {
-        // Calculate count from cached grouped data
-        const totalCount = Object.values(cached).reduce((acc: number, list: any) => acc + list.length, 0);
-        
-        Setassign(totalCount);
-        const grouped = transformGrouped(cached);
-        setGroupedAssignments(grouped);
-        
-        hasLoadedFromCache = true;
+      const fresh = await DataManager.syncAssignments(cohortNo);
+      if (fresh) {
+        const list = flattenAssignments(fresh);
+        setAssignments(list);
+        await scheduleAssignmentNotifications(list);
       }
-    } catch (cacheErr) {
-      console.log("Home cache load error:", cacheErr);
-    }
-
-    // Show loading if cache missed AND we are past the initial load timer
-    if (!hasLoadedFromCache && !isInitialLoading) {
-      setLoading(true);
-    }
-
-    let showForegroundProgress = false;
-    try {
-      // Dummy stats (replace with actual API data if needed)
-      setStats({
-        totalSubjects: 3,
-        totalAssignments: 12,
-        upcomingDeadlines: 3,
-        cpg: 8.5, // Example value
-        trends: { subjects: 1, assignments: -2, deadlines: 0, cpg: 1 },
-      });
-
-      // Show in-app + system progress for foreground refresh
-      showForegroundProgress = !hasLoadedFromCache || refreshing;
-      if (showForegroundProgress) {
-        const { showSyncProgress } = await import("../../utils/syncProgress");
-        const { showSystemSyncStart } = await import("../../utils/syncNotification");
-        showSyncProgress("Syncing assignments...", "assignments");
-        showSystemSyncStart();
-      }
-
-      const freshData = await DataManager.syncAssignments(user.cohortNo, false);
-      if (freshData) {
-        // Calculate count from fresh data (which is grouped from DataManager)
-        const totalCount = Object.values(freshData).reduce((acc: number, list: any) => acc + list.length, 0);
-        Setassign(totalCount);
-        
-        const grouped = transformGrouped(freshData);
-        setGroupedAssignments(grouped);
-      }
-
-      // Fetch ONLY upcoming assignments using the API
-      const upcomingData = await GetAssignmentsByCohort(user.cohortNo, "upcoming");
-      if (upcomingData && upcomingData.grouped) {
-        const upcomingGrouped = transformGrouped(upcomingData.grouped);
-        const allUpcoming = sortGroupedAssignments(upcomingGrouped);
-
-        // Home shows only the 3 soonest upcoming assignments
-        setNextAssignments(allUpcoming.slice(0, 3));
-        setTotalDeadlines(allUpcoming.length);
-
-        // Schedule local notifications for these upcoming assignments
-        await scheduleAssignmentNotifications(allUpcoming);
-      }
-      if (showForegroundProgress) {
-        const { updateSyncProgress, hideSyncProgress } = await import("../../utils/syncProgress");
-        const { updateSystemSyncProgress, hideSystemSyncProgress } = await import("../../utils/syncNotification");
+      if (showProgress) {
         updateSyncProgress(100, "All caught up ✓", "done");
-        updateSystemSyncProgress(100, "All caught up ✓");
         hideSyncProgress(900);
-        hideSystemSyncProgress("All caught up ✓");
       }
     } catch (err) {
       console.error("Error loading dashboard:", err);
-      if (showForegroundProgress) {
-        const { failSyncProgress } = await import("../../utils/syncProgress");
-        const { showSystemSyncError } = await import("../../utils/syncNotification");
-        failSyncProgress("Sync failed");
-        showSystemSyncError("Check your internet connection");
-      }
+      if (showProgress) failSyncProgress("Sync failed");
     } finally {
       setLoading(false);
-      // Ensure hide if not already
-      if (showForegroundProgress) {
-        try {
-          const { hideSyncProgress } = await import("../../utils/syncProgress");
-          // hide already scheduled above, but ensure not stuck
-        } catch {}
-      }
+    }
+  }, [cohortNo]);
+
+  // Show cached data straight away (including changes made on other screens), then refresh it
+  useFocusEffect(
+    useCallback(() => {
+      loadFromCache().then((hadCache) => sync(!hadCache));
+    }, [loadFromCache, sync])
+  );
+
+  // Never block the screen on a slow network
+  useEffect(() => {
+    const timer = setTimeout(() => setLoading(false), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await sync(true);
+    setRefreshing(false);
+  };
+
+  const handleToggle = async (assignment: Assignment) => {
+    const completed = !assignment.Completed;
+    const updated = assignments.map((a) => (a.id === assignment.id ? { ...a, Completed: completed } : a));
+    setAssignments(updated);
+    if (completed) {
+      setToast({ visible: true, message: "Assignment Completed! Great job!", type: "success" });
+      playSuccessSound();
+    }
+    try {
+      // Update the cache so other screens see the change
+      await DataManager.updateAssignmentCompletion(cohortNo, assignment.id, completed);
+      await toggleAssignmentCompletion(assignment.id, completed);
+      scheduleAssignmentNotifications(updated); // no reminders for finished work
+    } catch {
+      setAssignments((prev) => prev.map((a) => (a.id === assignment.id ? { ...a, Completed: !completed } : a)));
+      await DataManager.updateAssignmentCompletion(cohortNo, assignment.id, !completed);
+      setToast({ visible: true, message: "Failed to update status", type: "error" });
     }
   };
 
-  useEffect(() => {
-    loadDashboard();
-  }, [user?.cohortNo]);
-
-  // Sync state from cache when screen comes into focus
-  useFocusEffect(
-    useCallback(() => {
-      const loadFromCache = async () => {
-        if (!user?.cohortNo) return;
-        try {
-          const cached = await DataManager.getAssignments(user.cohortNo);
-          if (cached) {
-            const totalCount = Object.values(cached).reduce((acc: number, list: any) => acc + list.length, 0);
-            Setassign(totalCount);
-            const grouped = transformGrouped(cached);
-            setGroupedAssignments(grouped);
-          }
-        } catch (err) {}
-      };
-      loadFromCache();
-      
-      // Also silently fetch upcoming assignments to keep it fresh
-      if (user?.cohortNo) {
-        GetAssignmentsByCohort(user.cohortNo, "upcoming").then(data => {
-          if (data && data.grouped) {
-            const upcomingGrouped = transformGrouped(data.grouped);
-            setNextAssignments(sortGroupedAssignments(upcomingGrouped).slice(0, 3));
-            setTotalDeadlines(sortGroupedAssignments(upcomingGrouped).length);
-          }
-        }).catch(() => {});
-      }
-    }, [user?.cohortNo])
-  );
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await loadDashboard();
-    setRefreshing(false);
-  }, [user?.cohortNo]);
-
-  // Initial Loading View (5 seconds)
-  if (isInitialLoading || loading) {
+  if (loading) {
     return (
       <SafeAreaView className="flex-1 bg-[#08090B] items-center justify-center">
         <ActivityIndicator size="large" color="#3B82F6" />
@@ -313,100 +124,120 @@ const handleToggleComplete = async (assignmentId: string) => {
     );
   }
 
-  return (
-    <SafeAreaView className="flex-1 bg-[#08090B]">
-      {/* Header */}
-      <View className="px-4 md:px-6 lg:px-8 py-4 border-b border-white/10 bg-[#101216]/80">
-        <View className="max-w-6xl mx-auto w-full">
-          <Text className="text-xl md:text-2xl font-bold text-white">Hello, {user?.name}</Text>
-          <View className="flex-row items-center mt-1">
-            <Clock size={14} color="#60A5FA" />
-            <Text className="text-gray-400 text-sm ml-2">Welcome back!</Text>
-          </View>
-        </View>
-      </View>
+  const upcoming = assignments.filter(isUpcoming);
+  const next = getNextDeadline(assignments);
+  const nextDate = next[0]?.isoDate;
+  const subjectCount = new Set(upcoming.map((a) => a.subject)).size;
 
+  return (
+    <SafeAreaView className="flex-1 bg-[#08090B]" edges={["top"]}>
       <ScrollView
-        className="flex-1 px-4 md:px-6 lg:px-8"
-        contentContainerStyle={{ maxWidth: 1152, alignSelf: 'center', width: '100%' }}
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#3B82F6"]} tintColor="#3B82F6" />
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* Stats */}
-        <View className="py-4 md:py-6">
-          <Text className="text-xl md:text-2xl font-bold text-white mb-4">Your Stats</Text>
-          <View className="flex-row flex-wrap md:grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <View className="w-[48%] md:w-auto">
-              <StatCard
-                title="Subjects"
-                value={stats.totalSubjects}
-                icon={<BookOpen size={26} color="#10B981" />}
-                color="#10B981"
-              />
-            </View>
-            <View className="w-[48%] md:w-auto">
-              <StatCard
-                title="Assignments"
-                value={assgin}
-                icon={<ClipboardList size={26} color="#F59E0B" />}
-                color="#F59E0B"
-              />
-            </View>
-            <View className="w-[48%] md:w-auto">
-              <StatCard
-                title="Deadlines"
-                value={totalDeadlines}
-                icon={<Calendar size={26} color="#3B82F6" />}
-                color="#3B82F6"
-              />
-            </View>
-            <View className="w-[48%] md:w-auto">
-              <StatCard
-                title="CGR"
-                value={user?.cgr || 'N/A'}
-                icon={<GraduationCap size={26} color="#F472B6" />}
-                color="#F472B6"
-              />
-            </View>
+        <View className="flex-row items-center mt-5 mb-6">
+          <View className="flex-1 pr-4">
+            <Text className="text-3xl font-bold text-white" numberOfLines={1}>
+              Hello, {user?.name?.split(" ")[0] || "there"}
+            </Text>
+            {cohortNo && <Text className="text-gray-300 text-base mt-0.5">Cohort {cohortNo}</Text>}
           </View>
+          <TouchableOpacity
+            onPress={() => router.push("/user/profile")}
+            accessibilityLabel="Open profile"
+            className="w-12 h-12 rounded-full bg-[#1F2533] items-center justify-center overflow-hidden"
+          >
+            {user?.profilePic ? (
+              <Image source={{ uri: user.profilePic }} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+            ) : (
+              <User size={24} color="#fff" />
+            )}
+          </TouchableOpacity>
         </View>
 
-        {/* Next Deadline Section */}
-        <View className="py-6 mb-20">
-          <Text className="text-2xl font-bold text-white mb-4">Upcoming Assignments</Text>
-          {nextAssignments.length === 0 ? (
-            <Text className="text-gray-400 text-base px-2">No upcoming assignments</Text>
-          ) : (
-            nextAssignments.map((assign) => (
-              <View
-                key={assign.id}
-                className="mb-4 rounded-xl bg-[#101216]/60 border border-white/10 p-4"
-              >
-                <AssignmentCard
-                  title={assign.title}
-                  subject={assign.subject}
-                  dueDate={assign.displayDate}
-                  link={assign.link}
-                  Completed={assign.Completed}
-                  onToggleComplete={() => handleToggleComplete(assign.id)}
-                />
+        <LinearGradient colors={["#0D1B36", "#0A0F1C"]} style={styles.hero}>
+          {nextDate ? (
+            <>
+              <View className="flex-1 pr-3">
+                <Text className="text-gray-300 text-xs font-semibold tracking-wider">NEXT DEADLINE</Text>
+                <Text className="text-white text-3xl font-bold mt-1" numberOfLines={1} adjustsFontSizeToFit>
+                  {formatWeekday(nextDate)}, {formatDay(nextDate)}
+                </Text>
+                <Text className="text-white text-base mt-0.5">{formatTime(nextDate)}</Text>
+                <View className="flex-row items-center self-start bg-blue-600 rounded-xl px-3 py-1.5 mt-3">
+                  <Calendar size={15} color="#fff" />
+                  <Text className="text-white text-sm font-semibold ml-2">{daysLeftLabel(nextDate)}</Text>
+                </View>
               </View>
-            ))
+              <View className="w-px self-stretch bg-white/10 mr-4" />
+              <ProgressRing done={next.filter((a) => a.Completed).length} total={next.length} />
+            </>
+          ) : (
+            <View className="flex-1 items-center py-3">
+              <PartyPopper size={32} color="#3B82F6" />
+              <Text className="text-white text-lg font-bold mt-3">No upcoming assignments</Text>
+              <Text className="text-gray-400 text-sm mt-1">You are all caught up.</Text>
+            </View>
           )}
+        </LinearGradient>
+
+        {nextDate && (
+          <View className="mt-7">
+            <Text className="text-2xl font-bold text-white mb-4">Due on {formatDay(nextDate)}</Text>
+            {next.map((a) => (
+              <AssignmentRow key={a.id} assignment={a} onToggle={() => handleToggle(a)} />
+            ))}
+          </View>
+        )}
+
+        <View className="flex-row mt-4" style={{ gap: 12 }}>
+          <StatTile icon={<GraduationCap size={26} color="#3B82F6" />} value={subjectCount} label="Subjects" />
+          <StatTile icon={<Calendar size={26} color="#F472B6" />} value={upcoming.length} label="Deadlines" />
+          <StatTile
+            icon={<ChartNoAxesColumnIncreasing size={26} color="#10B981" />}
+            value={user?.cgr ?? "N/A"}
+            label="CGR"
+          />
         </View>
+
+        <TouchableOpacity
+          onPress={() => openErp().catch(() => setToast({ visible: true, message: "Could not open the ERP", type: "error" }))}
+          activeOpacity={0.7}
+          className="flex-row items-center rounded-2xl bg-[#101216] border border-white/10 p-4 mt-4"
+        >
+          <Globe size={24} color="#3B82F6" />
+          <View className="flex-1 ml-4">
+            <Text className="text-white text-base font-semibold">BITS ERP</Text>
+            <Text className="text-gray-400 text-sm">Open the student ERP portal</Text>
+          </View>
+          <ChevronRight size={20} color="#D1D5DB" />
+        </TouchableOpacity>
       </ScrollView>
+
       <Toast
         visible={toast.visible}
         message={toast.message}
         type={toast.type}
-        onHide={hideToast}
+        onHide={() => setToast((prev) => ({ ...prev, visible: false }))}
       />
     </SafeAreaView>
   );
 };
 
-
+const styles = StyleSheet.create({
+  hero: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 18,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: "#2563EB",
+    boxShadow: "0 0 22px rgba(37,99,235,0.45)",
+  },
+});
 
 export default UserDashboard;

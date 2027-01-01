@@ -1,13 +1,15 @@
 import React, { useEffect, useState, useCallback } from "react";
-import { Text, View, ActivityIndicator, RefreshControl, ScrollView, TouchableOpacity, TextInput, Linking } from "react-native";
+import { Text, View, ActivityIndicator, ScrollView, TouchableOpacity, TextInput, Linking } from "react-native";
 import { useSelector } from "react-redux";
+import { useRouter } from "expo-router";
 import { WebLayout } from "../../components/web/WebLayout";
 import { DataManager } from "../../utils/DataManager";
-import { GetUserSubjectsWithNotes } from "../../api/apiCall";
-import { FileText, Search, Filter, Download, Eye } from "lucide-react-native";
+import { FileText, Search, Eye } from "lucide-react-native";
 
 export default function NotesWeb() {
   const user = useSelector((s:any)=>s.user);
+  const router = useRouter();
+  const [error,setError]=useState("");
   const [subjects,setSubjects]=useState<any[]>([]);
   const [loading,setLoading]=useState(true);
   const [search,setSearch]=useState("");
@@ -15,13 +17,14 @@ export default function NotesWeb() {
 
   const load=useCallback(async()=>{
     if(!user?.id) return;
-    setLoading(true);
+    const cached=await DataManager.getSubjects(user.id);
+    if(cached?.subjects){ setSubjects(cached.subjects); setLoading(false); }
     try{
-      const cached=await DataManager.getSubjects(user.id);
-      if(cached?.subjects) setSubjects(cached.subjects);
-      const fresh=await GetUserSubjectsWithNotes(user.id);
-      if(fresh?.subjects){ setSubjects(fresh.subjects); await DataManager.syncSubjects(user.id); }
-    }finally{ setLoading(false); }
+      const fresh=await DataManager.syncSubjects(user.id);
+      if(fresh?.subjects) setSubjects(fresh.subjects);
+      setError("");
+    }catch{ setError("Could not refresh notes. Check your connection."); }
+    finally{ setLoading(false); }
   },[user?.id]);
   useEffect(()=>{ load(); },[load]);
 
@@ -48,6 +51,7 @@ export default function NotesWeb() {
         </ScrollView>
       </View>
 
+      {!!error && <Text className="text-red-400 mb-4">{error}</Text>}
       {loading? <View className="py-20 items-center"><ActivityIndicator size="large" color="#3B82F6"/></View> :
       filtered.length===0? <Text className="text-gray-400">No subjects found.</Text> :
       <View className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -66,7 +70,7 @@ export default function NotesWeb() {
                 </TouchableOpacity>
               ))}
               {(sub.notes||[]).length===0 && <Text className="text-gray-600 text-sm">No PDFs yet</Text>}
-              {(sub.notes||[]).length>3 && <Text className="text-blue-400 text-xs">+{sub.notes.length-3} more</Text>}
+              {(sub.notes||[]).length>3 && <TouchableOpacity onPress={()=>router.push({pathname:"/note/[id]",params:{id:sub.code}})}><Text className="text-blue-400 text-xs">+{sub.notes.length-3} more</Text></TouchableOpacity>}
             </View>
           </View>
         ))}

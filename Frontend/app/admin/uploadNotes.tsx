@@ -5,15 +5,18 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
   ScrollView,
 } from 'react-native';
+import { Alert } from '../../utils/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { ArrowLeft, FileUp, XCircle } from 'lucide-react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { UploadNote }  from '../../api/apiCall';
+
+// The API runs on Vercel, which rejects requests over 4.5 MB
+const MAX_PDF_BYTES = 4 * 1024 * 1024;
 
 const UploadNoteScreen = () => {
   const router = useRouter();
@@ -43,6 +46,10 @@ const UploadNoteScreen = () => {
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
+        if (asset.size && asset.size > MAX_PDF_BYTES) {
+          Alert.alert('File too large', 'PDFs must be smaller than 4 MB.');
+          return;
+        }
         setSelectedFile(asset);
         setNoteTitle(asset.name.replace(/\.pdf$/i, ''));
       }
@@ -63,11 +70,12 @@ const UploadNoteScreen = () => {
     setIsUploading(true);
 
     const formData = new FormData();
-    formData.append('pdf', {
+    // Browsers need the real File; React Native uploads from a { uri, name, type } object
+    formData.append('pdf', selectedFile.file ?? ({
       uri: selectedFile.uri,
       name: selectedFile.name,
       type: selectedFile.mimeType ?? 'application/pdf',
-    } as any);
+    } as any));
     formData.append('title', noteTitle.trim());
     formData.append('subjectCode', subjectCode);
 

@@ -46,7 +46,9 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ visible, onClose, o
       setEditCgr(initialValues.cgr);
       setEditTone(initialValues.notificationTone || 'friendly');
     }
-  }, [visible, initialValues]);
+    // Only when it opens: refilling on every parent render would wipe what the user has typed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   const handleSave = () => {
     onSave({
