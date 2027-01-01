@@ -1,11 +1,9 @@
 import React, { useState } from "react";
 import {
-    Text,
-    View,
-    TouchableOpacity,
-    TextInput,
-    ActivityIndicator,
-    Alert,
+  Text,
+  View,
+  TouchableOpacity,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -24,7 +22,6 @@ const ForgotPasswordSchema = Yup.object().shape({
 
 export default function ForgotPassword() {
     const router = useRouter();
-    const [isLoading, setIsLoading] = useState(false);
     const [toast, setToast] = useState({ visible: false, message: "", type: "info" as "success" | "error" | "info" });
 
     const showToast = (message: string, type: "success" | "error" | "info" = "info") => {
@@ -35,17 +32,9 @@ export default function ForgotPassword() {
         setToast((prev) => ({ ...prev, visible: false }));
     };
 
-    const handleResetPassword = async (values: { email: string }) => {
-        setIsLoading(true);
-        // TODO: Implement actual API call
-        setTimeout(() => {
-            setIsLoading(false);
-            setIsLoading(false);
-            showToast("If an account exists, we've sent reset instructions.", "success");
-            setTimeout(() => {
-                router.back();
-            }, 2000);
-        }, 1500);
+    const handleResetPassword = () => {
+        // There is no reset email yet. Google sign-in reaches the same account, as it is matched by email.
+        showToast("Password reset isn't available yet. Sign in with Google using this email instead.", "info");
     };
 
     return (
@@ -77,14 +66,14 @@ export default function ForgotPassword() {
                                 Reset Password
                             </Text>
                             <Text className="text-base text-white/80 text-center max-w-xs">
-                                Enter your email address and we'll send you instructions to reset your password.
+                                Forgot your password? Signing in with Google using the same email opens the same account.
                             </Text>
                         </View>
 
                         <Formik
                             initialValues={{ email: "" }}
                             validationSchema={ForgotPasswordSchema}
-                            onSubmit={(values) => handleResetPassword(values)}
+                            onSubmit={handleResetPassword}
                         >
                             {({
                                 handleChange,
@@ -130,9 +119,7 @@ export default function ForgotPassword() {
                                     {/* Submit Button */}
                                     <TouchableOpacity
                                         onPress={() => handleSubmit()}
-                                        disabled={isLoading}
-                                        className={`py-4 rounded-xl mb-6 ${isLoading ? "bg-white/50" : "bg-white"
-                                            }`}
+                                        className="py-4 rounded-xl mb-6 bg-white"
                                         style={{
                                             shadowColor: "#000",
                                             shadowOffset: { width: 0, height: 4 },
@@ -142,18 +129,9 @@ export default function ForgotPassword() {
                                         }}
                                         activeOpacity={0.8}
                                     >
-                                        {isLoading ? (
-                                            <View className="flex-row items-center justify-center">
-                                                <ActivityIndicator size="small" color="#3B82F6" />
-                                                <Text className="text-blue-600 ml-2 font-bold text-lg">
-                                                    Sending...
-                                                </Text>
-                                            </View>
-                                        ) : (
-                                            <Text className="text-blue-600 text-center font-bold text-lg">
-                                                Send Instructions
-                                            </Text>
-                                        )}
+                                        <Text className="text-blue-600 text-center font-bold text-lg">
+                                            Continue
+                                        </Text>
                                     </TouchableOpacity>
                                 </View>
                             )}

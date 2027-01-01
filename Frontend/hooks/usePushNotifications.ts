@@ -2,12 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { Platform, Linking, Alert } from 'react-native';
+import { Platform, Linking } from 'react-native';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
       handleNotification: async () => ({
-          shouldShowAlert: true,
           shouldPlaySound: true,
           shouldSetBadge: false,
           shouldShowBanner: true,
@@ -51,7 +50,7 @@ export const usePushNotifications = () => {
                 finalStatus = status;
             }
             if (finalStatus !== 'granted') {
-                Alert.alert('Failed to get push token for push notification!');
+                console.log('Notification permission not granted');
                 return;
             }
 
@@ -61,20 +60,16 @@ export const usePushNotifications = () => {
             try {
                 const projectId =
                     Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
-                if (!projectId) {
-                    // throw new Error('Project ID not found');
-                }
                 token = (
                     await Notifications.getExpoPushTokenAsync({
                         projectId,
                     })
                 ).data;
-                console.log(token);
             } catch (e) {
-                token = `${e}`;
+                console.warn('Could not get a push token:', e);
             }
         } else {
-            Alert.alert('Must use physical device for Push Notifications');
+            console.log('Push notifications need a physical device');
         }
 
         return token;
@@ -89,7 +84,6 @@ export const usePushNotifications = () => {
             });
 
             responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
-                console.log(response);
                 const data = response.notification.request.content.data as { url?: string };
                 if (data?.url) {
                     Linking.openURL(data.url).catch((err: any) => console.error("Failed to open URL:", err));

@@ -5,6 +5,7 @@ export {
   UpdateProfile,
   AuthGoogleSignIn,
   UpdatePushToken,
+  ClearPushToken,
   SendTestNotification
 } from './services/authService';
 

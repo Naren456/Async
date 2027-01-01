@@ -153,6 +153,17 @@ export const updatePushToken = async (req, res) => {
 
 
 
+// Called on sign-out, so a signed-out phone stops getting this user's notifications
+export const clearPushToken = async (req, res) => {
+  try {
+    await authService.updateUserPushToken(req.user, null);
+    res.status(200).json({ message: "Push token removed" });
+  } catch (error) {
+    console.error("Error removing push token:", error);
+    res.status(500).json({ message: "Server error removing push token" });
+  }
+};
+
 export const sendTestNotification = async (req, res) => {
   try {
     const userId = req.user;

@@ -1,10 +1,8 @@
-const CACHE_NAME = 'async-pwa-cache-v1';
+const CACHE_NAME = 'async-pwa-cache-v2';
 const urlsToCache = [
   '/',
-  '/index.html',
   '/manifest.json',
-  '/assets/images/favicon.png',
-  '/assets/images/icon.png'
+  '/icon.png'
 ];
 
 self.addEventListener('install', event => {
@@ -20,18 +18,20 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || event.request.url.startsWith('chrome-extension')) return;
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).then(r => r).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match('/').then(r => r || new Response('Offline', { status: 503, statusText: 'Offline' }));
-        }
-        return new Response('', { status: 503 });
-      });
-    })
-  );
+  const { request } = event;
+  // Leave API calls alone: the app needs to see real network errors to switch to offline mode
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+
+  if (request.mode === 'navigate') {
+    // Network first: a cached page points at script files that are gone after the next deploy
+    event.respondWith(
+      fetch(request).catch(async () =>
+        (await caches.match('/')) || new Response('Offline', { status: 503, statusText: 'Offline' })
+      )
+    );
+    return;
+  }
+  event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
 });
 
 self.addEventListener('activate', event => {
@@ -57,8 +57,8 @@ self.addEventListener('push', event => {
   const title = data.title || 'New Notification';
   const options = {
     body: data.body || 'You have a new message from ASync',
-    icon: '/assets/images/icon.png',
-    badge: '/assets/images/favicon.png',
+    icon: '/icon.png',
+    badge: '/icon.png',
     data: {
       url: data.url || '/'
     }
@@ -76,7 +76,7 @@ self.addEventListener('notificationclick', event => {
     clients.matchAll({ type: 'window' }).then(windowClients => {
       // Check if there is already a window/tab open with the target URL
       for (let client of windowClients) {
-        if (client.url === event.notification.data.url && 'focus' in client) {
+        if (client.url === new URL(event.notification.data.url, self.location.origin).href && 'focus' in client) {
           return client.focus();
         }
       }

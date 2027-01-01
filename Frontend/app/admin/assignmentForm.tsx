@@ -1,15 +1,20 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator, Platform } from "react-native";
+import { ScrollView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform } from "react-native";
+import { Alert } from "../../utils/alert";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, Calendar, Clock } from "lucide-react-native";
-import { useSelector } from "react-redux";
 import { CreateAssignment, UpdateAssignment } from "../../api/apiCall";
 import DateTimePicker from '@react-native-community/datetimepicker';
 
+/** yyyy-mm-dd in local time, as <input type="date"> expects */
+const toDateInput = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 const AssignmentForm = () => {
   const router = useRouter();
-  const user = useSelector((state: any) => state.user);
   const params = useLocalSearchParams();
 
   // If id exists, it's edit mode
@@ -31,15 +36,13 @@ const AssignmentForm = () => {
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [showOpeningDatePicker, setShowOpeningDatePicker] = useState(false);
   const [showOpeningTimePicker, setShowOpeningTimePicker] = useState(false);
-  const [tempDate, setTempDate] = useState(new Date(form.dueDate || Date.now()));
 
   const onDateChange = (event: any, selectedDate?: Date) => {
     setShowDatePicker(Platform.OS === 'ios');
     if (selectedDate) {
       const current = new Date(form.dueDate);
-      current.setFullYear(selectedDate.getFullYear());
-      current.setMonth(selectedDate.getMonth());
-      current.setDate(selectedDate.getDate());
+      // All at once: setting them separately can skip a month (31 Jan -> Feb)
+      current.setFullYear(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
       setForm(f => ({ ...f, dueDate: current.toISOString() }));
     }
   };
@@ -58,9 +61,8 @@ const AssignmentForm = () => {
     setShowOpeningDatePicker(Platform.OS === 'ios');
     if (selectedDate) {
       const current = new Date(form.openingDate);
-      current.setFullYear(selectedDate.getFullYear());
-      current.setMonth(selectedDate.getMonth());
-      current.setDate(selectedDate.getDate());
+      // All at once: setting them separately can skip a month (31 Jan -> Feb)
+      current.setFullYear(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
       setForm(f => ({ ...f, openingDate: current.toISOString() }));
     }
   };
@@ -102,14 +104,6 @@ const AssignmentForm = () => {
     }
   };
 
-  const displayDate = new Date(form.dueDate).toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
   return (
     <SafeAreaView className="flex-1 bg-[#08090B]">
       {/* Header */}
@@ -122,6 +116,7 @@ const AssignmentForm = () => {
       </View>
 
       {/* Form */}
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <View className="p-4 max-w-2xl mx-auto w-full">
         <View className="mb-3">
           <Text className="text-gray-300 mb-1">Title</Text>
@@ -140,14 +135,13 @@ const AssignmentForm = () => {
             {Platform.OS === 'web' ? (
               <input 
                 type="date" 
-                value={form.dueDate.split('T')[0]}
+                value={toDateInput(form.dueDate)}
                 onChange={(e) => {
                   if (e.target.value) {
-                    const date = new Date(e.target.value);
+                    const date = new Date(`${e.target.value}T00:00`);
                     const current = new Date(form.dueDate);
-                    current.setFullYear(date.getFullYear());
-                    current.setMonth(date.getMonth());
-                    current.setDate(date.getDate());
+                    // All at once: setting them separately can skip a month (31 Jan -> Feb)
+                    current.setFullYear(date.getFullYear(), date.getMonth(), date.getDate());
                     setForm(f => ({ ...f, dueDate: current.toISOString() }));
                   }
                 }}
@@ -230,14 +224,13 @@ const AssignmentForm = () => {
             {Platform.OS === 'web' ? (
               <input 
                 type="date" 
-                value={form.openingDate.split('T')[0]}
+                value={toDateInput(form.openingDate)}
                 onChange={(e) => {
                   if (e.target.value) {
-                    const date = new Date(e.target.value);
+                    const date = new Date(`${e.target.value}T00:00`);
                     const current = new Date(form.openingDate);
-                    current.setFullYear(date.getFullYear());
-                    current.setMonth(date.getMonth());
-                    current.setDate(date.getDate());
+                    // All at once: setting them separately can skip a month (31 Jan -> Feb)
+                    current.setFullYear(date.getFullYear(), date.getMonth(), date.getDate());
                     setForm(f => ({ ...f, openingDate: current.toISOString() }));
                   }
                 }}
@@ -364,6 +357,7 @@ const AssignmentForm = () => {
           )}
         </TouchableOpacity>
       </View>
+      </ScrollView>
     </SafeAreaView>
   );
 };

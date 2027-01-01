@@ -1,4 +1,12 @@
 import { fetchUpcomingAssignmentsGrouped } from "../utils/icsParser.js";
+import { main as syncAssignments } from "../utils/SyncCoursera.js";
+
+// Called by cron. Responds 500 if any cohort failed so the scheduler reports the run as failed.
+export const syncCourseraAssignments = async (req, res) => {
+  const results = await syncAssignments({ exitAfterSync: false });
+  const ok = results.every((r) => r.ok);
+  res.status(ok ? 200 : 500).json({ success: ok, results });
+};
 
 export const getCourseraAssignments = async (req, res) => {
   const rawCohort = req.query.cohort;

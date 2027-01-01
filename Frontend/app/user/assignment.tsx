@@ -1,283 +1,171 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, SectionList, Text, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
-import {
-  Text,
-  View,
-  ScrollView,
-  ActivityIndicator,
-  RefreshControl,
-  Pressable,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useSelector } from "react-redux";
-import AssignmentCard from "../../components/AssignmentCard";
-import { DataManager } from "../../utils/DataManager";
+import AssignmentRow from "../../components/AssignmentRow";
+import SearchInput from "../../components/SearchInput";
 import { Toast } from "../../components/Toast";
+import { TAB_BAR_HEIGHT } from "../../constants/layout";
 import useFeedback from "../../hooks/useFeedback";
 import { toggleAssignmentCompletion } from "../../api/services/assignmentService";
+import { Assignment, flattenAssignments, groupByDay, isPast, isUpcoming } from "../../utils/assignments";
+import { DataManager } from "../../utils/DataManager";
+import { scheduleAssignmentNotifications } from "../../utils/notificationScheduler";
 
-// --- Local Types ---
-export type Assignment = {
-  id: string;
-  title: string;
-  subject: string;
-  isoDate: string;
-  displayDate: string;
-  link: string;
-  Completed: boolean; // Match property naming used in mapping
+const FILTERS = {
+  All: () => true,
+  Upcoming: isUpcoming,
+  Due: (a: Assignment) => isPast(a) && !a.Completed,
+  Completed: (a: Assignment) => a.Completed,
 };
+type FilterType = keyof typeof FILTERS;
 
-type GroupedAssignments = Record<string, Assignment[]>;
-type FilterType = "All" | "Upcoming" | "Due";
-
-const Assignment = () => {
+const AssignmentsScreen = () => {
+  const insets = useSafeAreaInsets();
   const cohortNo = useSelector((state: any) => state.user?.cohortNo);
-  const [groupedAssignments, setGroupedAssignments] = useState<GroupedAssignments>({});
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterType>("Upcoming");
+  const [search, setSearch] = useState("");
   const { playSuccessSound } = useFeedback();
   const [toast, setToast] = useState({ visible: false, message: "", type: "info" as "success" | "error" | "info" });
 
-  const showToast = (message: string, type: "success" | "error" | "info" = "info") => {
-    setToast({ visible: true, message, type });
-  };
-
-  const hideToast = () => {
-    setToast((prev) => ({ ...prev, visible: false }));
-  };
-
-  // --- Transform API response to local type ---
-  const transformGrouped = (grouped: any): GroupedAssignments => {
-    const result: GroupedAssignments = {};
-    Object.entries(grouped || {}).forEach(([date, items]: any) => {
-      result[date] = (items as any[]).map((a: any) => {
-        const iso = a.dueDate ? new Date(a.dueDate).toISOString() : "";
-        const display = a.dueDate
-          ? new Date(a.dueDate).toLocaleString(undefined, {
-              year: "numeric",
-              month: "short",
-              day: "2-digit",
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "No due date";
-
-        return {
-          id: a.id,
-          title: a.title,
-          subject: a.subject?.name || a.subject?.code || "Subject",
-          link: a.link || "",
-          isoDate: iso,
-          displayDate: display,
-          Completed: a.Completed || false // Ensure mapping matches your API response field
-        } as Assignment;
-      });
-    });
-    return result;
-  };
-
-  const loadAssignments = async () => {
+  const loadFromCache = useCallback(async () => {
     if (!cohortNo) return;
-    try {
-      const cached = await DataManager.getAssignments(cohortNo);
-      if (cached) {
-        setGroupedAssignments(transformGrouped(cached));
-        setLoading(false); 
-      }
-    } catch (cacheErr) {
-      console.log("Cache load error:", cacheErr);
+    const cached = await DataManager.getAssignments(cohortNo);
+    if (cached) {
+      setAssignments(flattenAssignments(cached));
+      setLoading(false);
     }
+  }, [cohortNo]);
 
+  const sync = useCallback(async () => {
+    if (!cohortNo) {
+      setError("Choose your cohort in your profile to see assignments.");
+      setLoading(false);
+      return;
+    }
     try {
-      const freshData = await DataManager.syncAssignments(cohortNo);
-      if (freshData) {
-        setGroupedAssignments(transformGrouped(freshData));
-      }
+      const fresh = await DataManager.syncAssignments(cohortNo);
+      if (fresh) setAssignments(flattenAssignments(fresh));
       setError(null);
-    } catch (err) {
-      console.error("Error loading assignments:", err);
-      if (Object.keys(groupedAssignments).length === 0) {
-        setError("Failed to load assignments. Please try again.");
-      }
+    } catch {
+      setError("Failed to load assignments. Pull down to try again.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [cohortNo]);
 
   useEffect(() => {
-    if (cohortNo != null) {
-      loadAssignments();
-    }
-  }, [cohortNo]);
+    sync();
+  }, [sync]);
 
-  // Sync state from cache when screen comes into focus
+  // Pick up changes made on other screens
   useFocusEffect(
     useCallback(() => {
-      const loadFromCache = async () => {
-        if (!cohortNo) return;
-        try {
-          const cached = await DataManager.getAssignments(cohortNo);
-          if (cached) {
-            setGroupedAssignments(transformGrouped(cached));
-          }
-        } catch (err) {}
-      };
       loadFromCache();
-    }, [cohortNo])
+    }, [loadFromCache])
   );
 
-  // --- FIXED: Optimized Toggle Logic ---
-  const handleToggleComplete = async (assignmentId: string) => {
-    try {
-      // 1. Find if we are completing it (Transition to true)
-      const currentItem = Object.values(groupedAssignments).flat().find(a => a.id === assignmentId);
-      const isCompleting = currentItem ? !currentItem.Completed : false;
-
-      // 2. Optimistic Update
-      setGroupedAssignments((prev) => {
-        const newState = { ...prev };
-        for (const date in newState) {
-          newState[date] = newState[date].map((item) =>
-            item.id === assignmentId ? { ...item, Completed: !item.Completed } : item
-          );
-        }
-        return newState;
-      });
-
-      if (isCompleting) {
-        showToast("Assignment Completed! Great job!", "success");
-        playSuccessSound();
-      }
-
-      // 3. Update cache so other screens see the change immediately
-      await DataManager.updateAssignmentCompletion(cohortNo, assignmentId, isCompleting);
-
-      // 4. Persist to API
-      await toggleAssignmentCompletion(assignmentId);
-    } catch (err) {
-      showToast("Failed to update status", "error");
-      loadAssignments(); // Rollback on failure
-    }
-  };
-
-
-
-  const onRefresh = useCallback(async () => {
-    if (!cohortNo) return;
+  const onRefresh = async () => {
     setRefreshing(true);
-    setError(null);
-    try {
-      const freshData = await DataManager.syncAssignments(cohortNo);
-      if (freshData) {
-        setGroupedAssignments(transformGrouped(freshData));
-      }
-    } catch (err) {
-      setError("Failed to refresh assignments.");
-    } finally {
-      setRefreshing(false);
-    }
-  }, [cohortNo]);
-
-  const getFilteredAssignments = () => {
-    const now = new Date();
-    const filtered: GroupedAssignments = {};
-
-    Object.entries(groupedAssignments).forEach(([date, assignments]) => {
-      const filteredList = assignments.filter((a) => {
-        if (filter === "All") return true;
-
-        const isPast = new Date(a.isoDate) < now;
-
-        if (filter === "Upcoming") {
-          return !isPast; // Future or today
-        }
-        if (filter === "Due") {
-          return isPast && !a.Completed; // Past due and not completed
-        }
-        return true;
-      });
-
-      if (filteredList.length > 0) {
-        filtered[date] = filteredList;
-      }
-    });
-
-    return filtered;
+    await sync();
+    setRefreshing(false);
   };
 
-  const filteredGroupedAssignments = getFilteredAssignments();
+  const handleToggle = async (assignment: Assignment) => {
+    const completed = !assignment.Completed;
+    const updated = assignments.map((a) => (a.id === assignment.id ? { ...a, Completed: completed } : a));
+    setAssignments(updated);
+    if (completed) {
+      setToast({ visible: true, message: "Assignment Completed! Great job!", type: "success" });
+      playSuccessSound();
+    }
+    try {
+      await DataManager.updateAssignmentCompletion(cohortNo, assignment.id, completed);
+      await toggleAssignmentCompletion(assignment.id, completed);
+      scheduleAssignmentNotifications(updated); // no reminders for finished work
+    } catch {
+      setAssignments((prev) => prev.map((a) => (a.id === assignment.id ? { ...a, Completed: !completed } : a)));
+      await DataManager.updateAssignmentCompletion(cohortNo, assignment.id, !completed);
+      setToast({ visible: true, message: "Failed to update status", type: "error" });
+    }
+  };
+
+  const sections = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const visible = assignments.filter(
+      (a) => FILTERS[filter](a) && (!query || `${a.title} ${a.subject}`.toLowerCase().includes(query))
+    );
+    return groupByDay(visible).map((s) => ({ key: s.key, title: s.title, data: s.items }));
+  }, [assignments, filter, search]);
+
+  const emptyMessage = search.trim()
+    ? `Nothing matches "${search.trim()}"`
+    : error && assignments.length === 0
+      ? error
+      : "No assignments found for this filter.";
 
   return (
-    <SafeAreaView className="flex-1 bg-[#08090B] mb-18">
-      <View className="px-5 py-5 flex-row justify-between items-center mb-2">
-        <Text className="text-2xl font-bold text-[#F5F7FA] tracking-tight">Assignments</Text>
+    <SafeAreaView className="flex-1 bg-[#08090B]" edges={["top"]}>
+      <View className="px-4">
+        <Text className="text-3xl font-bold text-white mt-5 mb-5">Assignments</Text>
+        <SearchInput value={search} onChangeText={setSearch} placeholder="Search assignments..." />
       </View>
-      
-      {/* Filters */}
-      <View className="flex-row px-4 mb-4">
-        {(["All", "Upcoming", "Due"] as FilterType[]).map((f) => (
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 16, gap: 10 }}
+      >
+        {(Object.keys(FILTERS) as FilterType[]).map((f) => (
           <Pressable
             key={f}
             onPress={() => setFilter(f)}
-            className={`px-5 py-2 rounded-full border mr-3 ${
-              filter === f ? "bg-blue-500 border-blue-500" : "bg-[#101216] border-[#242832]"
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === f }}
+            className={`px-4 h-10 justify-center rounded-full border ${
+              filter === f ? "bg-blue-600 border-blue-500" : "bg-[#101216] border-white/15"
             }`}
           >
-            <Text className={`${filter === f ? "text-white" : "text-[#9CA3AF]"} font-medium`}>
-              {f}
-            </Text>
+            <Text className="text-white text-sm font-semibold">{f}</Text>
           </Pressable>
         ))}
-      </View>
-      
-      <ScrollView 
-        showsVerticalScrollIndicator={false} 
-        className="px-4 mb-20"
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#3B82F6']} tintColor="#3B82F6" />
-        }
-      >
-        {loading ? (
-          <View className="mx-2 mt-10 flex-1 justify-center items-center py-20">
-            <ActivityIndicator size="large" color="#3B82F6" />
-          </View>
-        ) : error ? (
-          <View className="mx-2 mt-10 flex-1 justify-center items-center py-20">
-            <Text className="text-red-400 text-base text-center mb-4">{error}</Text>
-          </View>
-        ) : Object.keys(filteredGroupedAssignments).length === 0 ? (
-          <Text className="text-gray-400 px-1 text-base">No assignments found for this filter.</Text>
-        ) : (
-          Object.entries(filteredGroupedAssignments).map(([date, assignments]) => (
-            <View key={date} className="mb-6 rounded-xl bg-[#101216] border border-[#242832] p-4">
-              <Text className="text-lg font-semibold text-blue-300 mb-3">{date}</Text>
-              {assignments.map((assign: Assignment) => (
-                <AssignmentCard
-                  key={assign.id}
-                  title={assign.title}
-                  subject={assign.subject}
-                  dueDate={assign.displayDate}
-                  link={assign.link}
-                  Completed={assign.Completed} // Pass status to card
-                  onToggleComplete={() => handleToggleComplete(assign.id)} // Pass handler
-                  isAdmin={false}
-                />
-              ))}
-            </View>
-          ))
-        )}</ScrollView>
+      </ScrollView>
+
+      {loading ? (
+        <ActivityIndicator className="mt-20" size="large" color="#3B82F6" />
+      ) : (
+        <SectionList
+          sections={sections}
+          keyExtractor={(item) => item.id}
+          stickySectionHeadersEnabled={false}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#3B82F6"]} tintColor="#3B82F6" />
+          }
+          renderSectionHeader={({ section }) => (
+            <Text className="text-xl font-bold text-white mt-2 mb-3">{section.title}</Text>
+          )}
+          renderItem={({ item }) => <AssignmentRow assignment={item} onToggle={() => handleToggle(item)} />}
+          ListEmptyComponent={<Text className="text-gray-400 text-center mt-10">{emptyMessage}</Text>}
+        />
+      )}
+
       <Toast
         visible={toast.visible}
         message={toast.message}
         type={toast.type}
-        onHide={hideToast}
+        onHide={() => setToast((prev) => ({ ...prev, visible: false }))}
       />
     </SafeAreaView>
   );
 };
 
-
-
-export default Assignment;
+export default AssignmentsScreen;

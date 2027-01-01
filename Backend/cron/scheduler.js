@@ -151,8 +151,8 @@ const sendReminder = async (assignment, urgency, users) => {
        if (user.pushToken) {
          try {
            const message = getMessage(user.notificationTone || 'friendly', urgency, user.name, assignment.title, assignment.subject.name);
-           await sendPushNotification(user.pushToken, "Assignment Deadline", message, { url: assignment.link });
-           successCount++;
+           const sent = await sendPushNotification(user.pushToken, "Assignment Deadline", message, { url: assignment.link });
+           if (sent) successCount++;
          } catch (e) {
            if (process.env.NODE_ENV !== "production") console.error(`Failed to notify ${user.id}:`, e.message);
          }

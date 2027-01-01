@@ -60,7 +60,6 @@ export default function SignIn() {
   // Web Google Auth - FIX redirect_uri_mismatch
   const redirectUri = makeRedirectUri({
     scheme: "async",
-    useProxy: Platform.OS !== "web",
   });
   const webClientIdReal = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
   const [webRequest, webResponse, webPromptAsync] = Google.useIdTokenAuthRequest({
@@ -70,19 +69,6 @@ export default function SignIn() {
     webClientId: webClientIdReal || "dummy.apps.googleusercontent.com",
     redirectUri,
   });
-
-  useEffect(() => {
-    if (Platform.OS !== "web") return;
-    if (webResponse?.type === "success") {
-      const idToken = (webResponse as any).params?.id_token || (webResponse as any).authentication?.idToken;
-      if (idToken) handleWebGoogleSuccess(idToken);
-    } else if (webResponse?.type === "error") {
-      showToast("Web authentication failed", "error");
-      setIsGoogleLoading(false);
-    } else if (webResponse?.type === "dismiss") {
-      setIsGoogleLoading(false);
-    }
-  }, [webResponse]);
 
   const handleWebGoogleSuccess = async (idToken: string) => {
     try {
@@ -99,6 +85,23 @@ export default function SignIn() {
       setIsGoogleLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    if (!webResponse) return;
+    if (webResponse.type === "success") {
+      const idToken = (webResponse as any).params?.id_token || (webResponse as any).authentication?.idToken;
+      if (idToken) {
+        handleWebGoogleSuccess(idToken);
+        return;
+      }
+    }
+    if (webResponse.type === "error") {
+      showToast("Web authentication failed", "error");
+    }
+    setIsGoogleLoading(false); // error, or the popup was closed
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per response
+  }, [webResponse]);
 
   useEffect(() => {
     // Configuration moved to _layout.tsx
@@ -165,6 +168,7 @@ export default function SignIn() {
         await GoogleSignin.hasPlayServices();
       }
       const userInfo = await GoogleSignin.signIn();
+      if (userInfo.type === "cancelled") return;
 
       if (userInfo.data?.idToken) {
         const result = await AuthGoogleSignIn(userInfo.data.idToken);

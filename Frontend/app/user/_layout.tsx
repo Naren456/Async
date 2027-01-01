@@ -1,17 +1,22 @@
 import React from "react";
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
 import {
   Home,
-  ClipboardList,
-  BookOpen,
+  Calendar,
+  FileText,
   User,
 } from "lucide-react-native";
 import { Platform } from "react-native";
+import { useSelector } from "react-redux";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { TAB_BAR_HEIGHT } from "../../constants/layout";
 
 const UserAppLayout = () => {
   const insets = useSafeAreaInsets();
+  const userId = useSelector((state: any) => state.user.id);
+  // Opened directly (e.g. a browser refresh): "/" restores the session first
+  if (!userId) return <Redirect href="/" />;
   // Hide bottom navbar on web - web uses top bar from home.web.tsx
   if (Platform.OS === "web") {
     return (
@@ -33,24 +38,30 @@ const UserAppLayout = () => {
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: "#4F8CFF",
-        tabBarInactiveTintColor: "#7C8493",
+        tabBarInactiveTintColor: "#D1D5DB",
+        tabBarActiveBackgroundColor: "rgba(37,99,235,0.25)",
+        tabBarItemStyle: {
+          borderRadius: 16,
+          marginHorizontal: 6,
+          marginVertical: 6,
+          overflow: "hidden",
+        },
         tabBarStyle: {
-          backgroundColor: "#101216",
-          borderTopLeftRadius: 16,
-          borderTopRightRadius: 16,
+          backgroundColor: "#0B0D11",
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
           position: "absolute",
           overflow: "hidden",
-          height: 70 + insets.bottom,
+          height: TAB_BAR_HEIGHT + insets.bottom,
           paddingBottom: insets.bottom,
           borderTopWidth: 1,          // thin line on top
           borderTopColor: "#242832",
           elevation: 10,
         },
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: "600",
           letterSpacing: 0.1,
-          marginBottom: 5,
         },
       }}
     >
@@ -58,7 +69,7 @@ const UserAppLayout = () => {
         name="home"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => <Home size={26} color={color} strokeWidth={2.4} />,
+          tabBarIcon: ({ color }) => <Home size={22} color={color} />,
         }}
       />
 
@@ -66,7 +77,7 @@ const UserAppLayout = () => {
         name="assignment"
         options={{
           title: "Assignments",
-          tabBarIcon: ({ color }) => <ClipboardList size={26} color={color} strokeWidth={2.4} />,
+          tabBarIcon: ({ color }) => <Calendar size={22} color={color} />,
         }}
       />
 
@@ -74,7 +85,7 @@ const UserAppLayout = () => {
         name="notes"
         options={{
           title: "Notes",
-          tabBarIcon: ({ color }) => <BookOpen size={26} color={color} strokeWidth={2.4} />,
+          tabBarIcon: ({ color }) => <FileText size={22} color={color} />,
         }}
       />
 
@@ -82,7 +93,7 @@ const UserAppLayout = () => {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => <User size={26} color={color} strokeWidth={2.4} />,
+          tabBarIcon: ({ color }) => <User size={22} color={color} />,
         }}
       />
     </Tabs>

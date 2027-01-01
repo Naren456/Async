@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Text, View, TouchableOpacity, Image, ActivityIndicator, Alert, Platform } from "react-native";
+import { Text, View, TouchableOpacity, Image, ActivityIndicator, Platform } from "react-native";
+import { Alert } from "../utils/alert";
 // Fix: Use 'react-native-safe-area-context' to resolve the deprecation warning
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { BookOpen } from "lucide-react-native";
 import * as SecureStore from "../utils/secureStore";
 import { useDispatch } from "react-redux";
 import * as WebBrowser from "expo-web-browser";
@@ -24,6 +24,13 @@ import { setUser } from "../store/reducer";
 
 WebBrowser.maybeCompleteAuthSession();
 
+// Night sky: [left %, top %, size, opacity]
+const STARS = [
+  [8, 6, 2, 0.5], [24, 11, 1.5, 0.4], [41, 4, 2, 0.6], [63, 9, 1.5, 0.4], [79, 5, 2.5, 0.8], [92, 13, 2, 0.5],
+  [14, 20, 2.5, 0.7], [5, 31, 1.5, 0.5], [22, 28, 2, 0.4], [76, 22, 1.5, 0.5], [88, 27, 2.5, 0.8], [95, 38, 1.5, 0.5],
+  [10, 44, 2, 0.4], [84, 47, 1.5, 0.4], [4, 57, 2, 0.4], [93, 60, 2, 0.4],
+] as const;
+
 export default function Welcome() {
   const router = useRouter();
   const dispatch = useDispatch();
@@ -33,7 +40,6 @@ export default function Welcome() {
   // On web we must use window.location.origin (no proxy), on native we use expo proxy
   const redirectUri = makeRedirectUri({
     scheme: "async",
-    useProxy: Platform.OS !== "web",
     // Web: http://localhost:8081, Production web: https://your-vercel-domain.vercel.app
     // Native proxy: https://auth.expo.io/@narendra78/async
   });
@@ -47,19 +53,6 @@ export default function Welcome() {
   });
 
   // Handle web auth response
-  useEffect(() => {
-    if (Platform.OS !== "web") return;
-    if (webResponse?.type === "success") {
-      const idToken = (webResponse as any).params?.id_token || (webResponse as any).authentication?.idToken;
-      if (idToken) handleWebGoogleSuccess(idToken);
-    } else if (webResponse?.type === "error") {
-      Alert.alert("Google Sign-In Failed", "Web authentication failed");
-      setIsGoogleLoading(false);
-    } else if (webResponse?.type === "dismiss") {
-      setIsGoogleLoading(false);
-    }
-  }, [webResponse]);
-
   const handleWebGoogleSuccess = async (idToken: string) => {
     try {
       const result = await AuthGoogleSignIn(idToken);
@@ -75,6 +68,23 @@ export default function Welcome() {
       setIsGoogleLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    if (!webResponse) return;
+    if (webResponse.type === "success") {
+      const idToken = (webResponse as any).params?.id_token || (webResponse as any).authentication?.idToken;
+      if (idToken) {
+        handleWebGoogleSuccess(idToken);
+        return;
+      }
+    }
+    if (webResponse.type === "error") {
+      Alert.alert("Google Sign-In Failed", "Web authentication failed");
+    }
+    setIsGoogleLoading(false); // error, or the popup was closed
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per response
+  }, [webResponse]);
 
   // Google Sign-In Configuration is managed securely and centrally in _layout.tsx
 
@@ -110,6 +120,7 @@ export default function Welcome() {
       
       // 3. Trigger authentications overlay
       const userInfo = await GoogleSignin.signIn();
+      if (userInfo.type === "cancelled") return;
 
       // Fix: Robust fallback extraction supporting both flattened and nested response schemas
       const responseData = userInfo as any;
@@ -139,7 +150,6 @@ export default function Welcome() {
           "Authentication Error", 
           "Failed to retrieve secure tokens from Google payload structure."
         );
-        console.log("Anomalous GoogleSignin structure payload received:", JSON.stringify(userInfo));
       }
     } catch (error: any) {
       if (error.code === statusCodes.SIGN_IN_CANCELLED) {
@@ -165,86 +175,70 @@ export default function Welcome() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#1e3a8a' }}>
+    <View style={{ flex: 1, backgroundColor: "#020B2E" }}>
       <StatusBar style="light" />
-
       <LinearGradient
-        colors={["#1e3a8a", "#1d4ed8", "#3b82f6"]}
+        colors={["#020B2E", "#051A55", "#0A2F8A"]}
+        locations={[0, 0.55, 1]}
         style={{ flex: 1 }}
       >
-        {/* Main Container */}
-        <View className="flex-1 items-center justify-center px-4 md:px-8 w-full max-w-6xl mx-auto">
+        {STARS.map(([left, top, size, opacity]) => (
+          <View
+            key={`${left}-${top}`}
+            style={{
+              position: "absolute", left: `${left}%`, top: `${top}%`,
+              width: size, height: size, borderRadius: size, backgroundColor: "#FFFFFF", opacity,
+            }}
+          />
+        ))}
+        <SafeAreaView style={{ flex: 1 }}>
+          <View className="flex-1 items-center justify-center px-6 w-full max-w-xl mx-auto">
+            <Image source={require("../assets/images/splash-logo.png")} style={{ width: 104, height: 104 }} />
+            <Text className="text-4xl font-bold text-white mt-4">ASync</Text>
 
-          {/* Animated Icon */}
-          <View className="mb-6 md:mb-10">
-            <View className="p-4 md:p-6 rounded-3xl bg-white/20 shadow-xl">
-              <View className="w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-white/25 items-center justify-center">
-                <BookOpen size={40} strokeWidth={2} color="white" />
-              </View>
+            <Text className="text-3xl font-bold text-white text-center leading-10 mt-8">
+              {"Never miss an\nassignment again"}
+            </Text>
+            <Text className="text-base text-blue-100/70 text-center leading-6 mt-5 max-w-xs">
+              Track deadlines, organize notes and stay on top of your grades.
+            </Text>
+
+            <View className="w-full max-w-sm mt-14">
+              {/* Google Button */}
+              <TouchableOpacity
+                onPress={onGoogleButtonPress}
+                disabled={isGoogleLoading}
+                activeOpacity={0.9}
+                className="bg-white flex-row items-center justify-center rounded-2xl py-4 shadow-lg"
+                style={Platform.select({ web: { boxShadow: "0 8px 20px rgba(0,0,0,0.3)" } as any, default: { elevation: 8 } })}
+              >
+                {isGoogleLoading ? (
+                  <View className="flex-row items-center justify-center">
+                    <ActivityIndicator size="small" color="#2563eb" />
+                    <Text className="text-gray-900 font-bold text-lg ml-3">
+                      Signing in...
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <View className="mr-3">
+                      <Image
+                        source={require("../assets/images/google-logo.png")}
+                        style={{ width: 20, height: 20 }}
+                        resizeMode="contain"
+                      />
+                    </View>
+
+                    <Text className="text-gray-900 font-bold text-lg">
+                      Sign in with Google
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
             </View>
           </View>
-
-          {/* Header Text */}
-          <View className="items-center px-4">
-            <Text className="text-4xl md:text-6xl font-extrabold text-white tracking-wide text-center">
-              ASync
-            </Text>
-
-            <Text className="text-lg md:text-xl text-white/90 text-center mt-3 md:mt-4 font-medium leading-7">
-              Never miss an assignment again
-            </Text>
-
-            <Text className="text-sm md:text-base text-white/60 text-center mt-2 max-w-xs md:max-w-md leading-6">
-              Smart reminders that keep you ahead in your academic journey
-            </Text>
-          </View>
-
-          {/* Buttons */}
-          <View className="w-full max-w-sm md:max-w-md mt-10 md:mt-14 px-4 md:px-0">
-
-            {/* Google Button */}
-            <TouchableOpacity
-              onPress={onGoogleButtonPress}
-              disabled={isGoogleLoading}
-              activeOpacity={0.9}
-              className="bg-white flex-row items-center justify-center rounded-2xl py-4 shadow-lg"
-              style={Platform.select({ web: { boxShadow: "0 8px 20px rgba(0,0,0,0.3)" } as any, default: { elevation: 8 } })}
-            >
-              {isGoogleLoading ? (
-                <View className="flex-row items-center justify-center">
-                  <ActivityIndicator size="small" color="#2563eb" />
-                  <Text className="text-blue-600 font-bold text-lg ml-3">
-                    Signing in...
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  <View className="mr-3">
-                    <Image
-                      source={require("../assets/images/google-logo.png")}
-                      style={{ width: 20, height: 20 }}
-                      resizeMode="contain"
-                    />
-                  </View>
-
-                  <Text className="text-blue-600 font-bold text-lg">
-                    Sign in with Google
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <Text className="text-sm text-center text-white/70 mt-6">
-              Join thousands of students staying organized
-            </Text>
-          </View>
-        </View>
-
-        {/* Soft decorative circles */}
-        <View className="absolute top-20 right-12 w-20 h-20 rounded-full bg-white/10" />
-        <View className="absolute bottom-32 left-10 w-16 h-16 rounded-full bg-white/10" />
-        <View className="absolute top-1/2 right-5 w-10 h-10 rounded-full bg-white/10" />
+        </SafeAreaView>
       </LinearGradient>
-    </SafeAreaView>
+    </View>
   );
 }

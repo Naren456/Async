@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import {
   Text,
   View,
@@ -6,13 +6,14 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
   RefreshControl,
 } from "react-native";
+import { Alert } from "../../utils/alert";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSelector } from "react-redux";
 import { ArrowLeft } from "lucide-react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { formatDateTime, groupByDay } from "../../utils/assignments";
 import { GetAssignmentsByCohort, DeleteAssignment } from "../../api/apiCall";
 import AssignmentCard from "../../components/AssignmentCard";
 
@@ -20,79 +21,57 @@ export type Assignment = {
   id: string;
   title: string;
   subject: string;
+  subjectCode: string;
   isoDate: string;
   openingDate: string;
-  displayDate: string;
   link: string;
 };
 
-
-type GroupedAssignments = Record<string, Assignment[]>;
 
 const AdminAssignments = () => {
   const router = useRouter();
   const user = useSelector((state: any) => state.user);
 
-  const [groupedAssignments, setGroupedAssignments] = useState<GroupedAssignments>({});
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [cohortFilter, setCohortFilter] = useState("4");
 
-  // Transform API grouped response into clean object
-  const transformGrouped = (grouped: any): GroupedAssignments => {
-    const result: GroupedAssignments = {};
-    Object.entries(grouped || {}).forEach(([date, items]: any) => {
-      result[date] = (items as any[]).map((a: any) => {
-        const iso = a.dueDate ? new Date(a.dueDate).toISOString() : "";
-        const display = a.dueDate
-          ? new Date(a.dueDate).toLocaleString(undefined, {
-              year: "numeric",
-              month: "short",
-              day: "2-digit",
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "No due date";
-        return {
-          id: a.id,
-          title: a.title,
-          subject: a.subject?.name || a.subject?.code || "Subject",
-          link: a.link || "",
-          isoDate: iso,
-          openingDate: a.openingDate ? new Date(a.openingDate).toISOString() : "",
-          displayDate: display,
-        } as Assignment;
-
-      });
-    });
-    return result;
-  };
-
   // Load assignments
-  const loadAssignments = async () => {
+  const loadAssignments = useCallback(async () => {
     if (!cohortFilter) return;
     setLoading(true);
     setError("");
     try {
       const data = await GetAssignmentsByCohort(Number(cohortFilter));
-      setGroupedAssignments(transformGrouped(data.grouped));
+      const items = (Object.values(data.grouped || {}) as any[][]).flat();
+      setAssignments(items.map((a) => ({
+        id: a.id,
+        title: a.title,
+        subject: a.subject?.name || a.subject?.code || "Subject",
+        subjectCode: a.subject?.code || "",
+        link: a.link || "",
+        isoDate: a.dueDate || "",
+        openingDate: a.openingDate || "",
+      })));
     } catch (err) {
       console.error("Error loading assignments:", err);
       setError("Failed to load assignments. Please try again.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [cohortFilter]);
 
   // Pull-to-refresh
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await loadAssignments();
     setRefreshing(false);
-  }, [cohortFilter]);
+  }, [loadAssignments]);
 
-  useEffect(() => {
+  // On focus, so changes made in the form show up
+  useFocusEffect(useCallback(() => {
     if (!user?.id) return;
     if (user?.role !== "TEACHER") {
       Alert.alert("Access Denied", "Teacher access required");
@@ -100,7 +79,7 @@ const AdminAssignments = () => {
       return;
     }
     loadAssignments();
-  }, [user?.id, user?.role, cohortFilter]);
+  }, [user?.id, user?.role, loadAssignments, router]));
 
   // Edit -> Redirect to form page
   const handleEdit = (a: Assignment) => {
@@ -112,7 +91,7 @@ const AdminAssignments = () => {
         dueDate: a.isoDate,
         openingDate: a.openingDate,
         cohortNo: cohortFilter,
-        subjectCode: a.subject,
+        subjectCode: a.subjectCode,
 
         link: a.link,
       },
@@ -192,18 +171,18 @@ const AdminAssignments = () => {
             </View>
           ) : error ? (
             <Text className="text-red-400 text-center">{error}</Text>
-          ) : Object.keys(groupedAssignments).length === 0 ? (
-            <Text className="text-gray-400">No upcoming assignments</Text>
+          ) : assignments.length === 0 ? (
+            <Text className="text-gray-400">No assignments</Text>
           ) : (
-            Object.entries(groupedAssignments).map(([date, assignments]) => (
-              <View key={date} className="mb-6">
-                <Text className="text-lg font-semibold text-blue-300 mb-3">{date}</Text>
-                {assignments.map((assign) => (
+            groupByDay(assignments).map(({ key, title, items }) => (
+              <View key={key} className="mb-6">
+                <Text className="text-lg font-semibold text-blue-300 mb-3">{title}</Text>
+                {items.map((assign) => (
                   <AssignmentCard
                     key={assign.id}
                     title={assign.title}
                     subject={assign.subject}
-                    dueDate={assign.displayDate}
+                    dueDate={formatDateTime(assign.isoDate)}
                     link={assign.link}
                     isAdmin={true}
                     onEdit={() => handleEdit(assign)}

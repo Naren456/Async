@@ -4,14 +4,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const ALLOWED_PDF_DOMAINS = ['res.cloudinary.com', 'cloudinary.com'];
+const ALLOWED_PDF_HOST = 'res.cloudinary.com';
 
 function isAllowedPdfUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:') return false;
-    if (parsed.protocol === 'javascript:' || parsed.protocol === 'data:') return false;
-    return ALLOWED_PDF_DOMAINS.some(d => parsed.hostname.endsWith(d));
+    return parsed.hostname === ALLOWED_PDF_HOST;
   } catch { return false; }
 }
 

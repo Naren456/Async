@@ -4,14 +4,9 @@
   "description": "ASync - Assignment Management Platform",
   "icons": [
     {
-      "src": "/assets/images/favicon.png",
+      "src": "/icon.png",
       "type": "image/png",
-      "sizes": "192x192"
-    },
-    {
-      "src": "/assets/images/favicon.png",
-      "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "1024x1024"
     }
   ],
   "start_url": "/?source=pwa",

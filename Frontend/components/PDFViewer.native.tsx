@@ -22,12 +22,12 @@ export default function PDFScreen() {
   const [totalPages, setTotalPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   
-  const ALLOWED_PDF_DOMAINS = ['res.cloudinary.com', 'cloudinary.com'];
+  const ALLOWED_PDF_HOST = 'res.cloudinary.com';
   function isAllowedPdfUrl(u: string): boolean {
     try {
       const p = new URL(u);
       if (p.protocol !== 'https:') return false;
-      return ALLOWED_PDF_DOMAINS.some(d => p.hostname.endsWith(d));
+      return p.hostname === ALLOWED_PDF_HOST;
     } catch { return false; }
   }
   let pdfUrl = "";
@@ -55,8 +55,12 @@ export default function PDFScreen() {
            setLocalUri(fileUri);
         } else {
            // Download the PDF
-           const downloadRes = await FileSystem.downloadAsync(pdfUrl, fileUri);
-           setLocalUri(downloadRes.uri);
+           // Use a temporary name until it is complete, so a failed download is never reused
+           const tempUri = fileUri + '.part';
+           const { status } = await FileSystem.downloadAsync(pdfUrl, tempUri);
+           if (status !== 200) throw new Error(`Download failed with status ${status}`);
+           await FileSystem.moveAsync({ from: tempUri, to: fileUri });
+           setLocalUri(fileUri);
         }
       } catch (error) {
         console.error("PDF Download Error:", error);
@@ -112,6 +116,8 @@ export default function PDFScreen() {
               }}
               onError={(error) => {
                 console.log(error);
+                // Download it again next time
+                FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
                 Alert.alert('Error', 'Failed to load PDF');
               }}
               onPressLink={(uri) => {

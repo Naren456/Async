@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, View, Text } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { BookOpen } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import * as SecureStore from '../utils/secureStore';
 import { useDispatch } from 'react-redux';
@@ -107,12 +108,12 @@ export default function AppEntry() {
     return () => { mounted = false; };
   }, []);
 
-  // Show a persistent loading screen while checking the session
+  // Same logo, size and position as the native splash, so a slow check just adds a spinner
   return (
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#08090B' }}>
       <StatusBar style='light' />
-      <ActivityIndicator size="large" color="#60a5fa" />
-      <Text style={{ marginTop: 10, color: 'white' }}>Checking session...</Text>
+      <BookOpen size={112} strokeWidth={1.6} color="#3B82F6" />
+      <ActivityIndicator size="small" color="#3B82F6" style={{ position: 'absolute', bottom: '25%' }} />
     </View>
   );
 }

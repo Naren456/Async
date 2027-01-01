@@ -12,13 +12,14 @@ import notesRouter from './routes/note.route.js';
 import publicRouter from './routes/public.route.js';
 import scheduler from './cron/scheduler.js';
 import './jobs/assignmentCleanUp.js'; 
-import './jobs/syncAssignment.js';
+import scheduleAssignmentSync from './jobs/syncAssignment.js';
 
-// Disable cron duplication on Vercel serverless - use Vercel Cron via vercel.json instead
+// Disable cron duplication on Vercel serverless - vercel.json and .github/workflows/sync-assignments.yml call the API instead
 if (process.env.VERCEL === "1" && process.env.ENABLE_CRON !== "true") {
-  console.log("Cron jobs disabled on Vercel (use vercel.json crons) - set ENABLE_CRON=true to force");
+  console.log("Cron jobs disabled on Vercel (triggered over HTTP instead) - set ENABLE_CRON=true to force");
 } else {
   scheduler();
+  scheduleAssignmentSync();
 }
 
 
@@ -46,7 +47,9 @@ app.use((req, _res, next) => {
     if (cookieHeader) {
       cookieHeader.split(';').forEach(c => {
         const [k, ...v] = c.trim().split('=');
-        req.cookies[k] = decodeURIComponent(v.join('='));
+        const value = v.join('=');
+        // A malformed cookie must not fail the whole request
+        try { req.cookies[k] = decodeURIComponent(value); } catch { req.cookies[k] = value; }
       });
     }
   }
@@ -73,6 +76,8 @@ app.use(cors({
 // CRITICAL: Parse JSON bodies
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+// Express 5 leaves req.body undefined when a request has no body
+app.use((req, _res, next) => { req.body ??= {}; next(); });
 
 // routes
 app.use('/api/auth', AuthRouter);

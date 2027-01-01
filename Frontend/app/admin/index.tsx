@@ -5,15 +5,14 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   RefreshControl,
 } from "react-native";
-import * as SecureStore from '../../utils/secureStore';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Alert } from "../../utils/alert";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { useSelector, useDispatch } from "react-redux";
-import { clearUser } from "../../store/reducer";
+import { useSelector } from "react-redux";
+import { GetAdminStats } from "../../api/apiCall";
+import { signOut } from "../../utils/session";
 import {
   Settings,
   Users,
@@ -25,22 +24,16 @@ import {
   Shield,
   TrendingUp,
   Clock,
-  CheckCircle,
   Send,
 } from "lucide-react-native";
 
 const AdminApp = () => {
   const router = useRouter();
-  const dispatch = useDispatch();
   const user = useSelector((state: any) => state.user);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [stats, setStats] = useState({
-    totalUsers: 0,
-    totalSubjects: 0,
-    totalAssignments: 0,
-    activeCohorts: 0,
-  });
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [stats, setStats] = useState<any>({});
 
   useEffect(() => {
     if (!user?.id) {
@@ -60,18 +53,12 @@ const AdminApp = () => {
   const loadStats = async () => {
     setLoading(true);
     try {
-      const { GetAdminStats } = await import("@/api/apiCall");
       const data = await GetAdminStats();
       setStats(data);
+      setLoadFailed(false);
     } catch (error) {
       console.error("Error loading stats:", error);
-      // fallback mock data
-      setStats({
-        totalUsers: 150,
-        totalSubjects: 25,
-        totalAssignments: 45,
-        activeCohorts: 8,
-      });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -84,15 +71,7 @@ const AdminApp = () => {
         text: "Logout",
         style: "destructive",
         onPress: async () => {
-          await SecureStore.deleteItemAsync("authToken");
-          await SecureStore.deleteItemAsync("userProfile");
-          try {
-            const keys = await AsyncStorage.getAllKeys();
-            const cacheKeys = keys.filter(k => k.startsWith('cached_') || k === 'background_user' || k === 'last_background_sync');
-            if (cacheKeys.length) await AsyncStorage.multiRemove(cacheKeys);
-          } catch {}
-          try { const { clearBackgroundUser } = await import("../../utils/backgroundSync"); await clearBackgroundUser(); } catch {}
-          dispatch(clearUser());
+          await signOut();
           router.replace("/welcome");
         },
       },
@@ -111,7 +90,7 @@ const AdminApp = () => {
       <View className="flex-row items-center justify-between">
         <View className="flex-1">
           <Text className="text-gray-400 text-sm font-medium mb-1">{title}</Text>
-          <Text className="text-white text-3xl font-bold mb-1">{value}</Text>
+          <Text className="text-white text-3xl font-bold mb-1">{value ?? "—"}</Text>
           {trend && (
             <View className="flex-row items-center">
               <TrendingUp size={12} color="#10B981" />
@@ -220,7 +199,7 @@ const AdminApp = () => {
             </Text>
             <View className="flex-row items-center">
               <Clock size={16} color="#60A5FA" />
-              <Text className="text-gray-400 text-sm ml-2">Updated just now</Text>
+              <Text className="text-gray-400 text-sm ml-2">{loadFailed ? "Could not load" : "Updated just now"}</Text>
             </View>
           </View>
 
@@ -267,10 +246,6 @@ const AdminApp = () => {
           <View className="flex-row items-center justify-between mb-5">
             <Text className="text-2xl font-bold text-white">Quick Actions</Text>
             <View className="flex-row items-center">
-              <CheckCircle size={16} color="#10B981" />
-              <Text className="text-green-400 text-sm ml-2">
-                All systems operational
-              </Text>
             </View>
           </View>
 

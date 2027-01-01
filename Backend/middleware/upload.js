@@ -11,7 +11,7 @@ const fileFilter = (req, file, cb) => {
     cb(null, true);
   } else {
     console.warn(`[Upload Middleware] Rejected file with mimetype: ${file.mimetype}`);
-    cb(new Error(`Only PDF files are allowed! Received: ${file.mimetype}`), false);
+    cb(Object.assign(new Error(`Only PDF files are allowed! Received: ${file.mimetype}`), { status: 400 }), false);
   }
 };
 

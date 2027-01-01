@@ -116,11 +116,11 @@ export async function registerBackgroundSync() {
     const isRegistered = await TaskManager.isTaskRegisteredAsync(BACKGROUND_SYNC_TASK);
     if (!isRegistered) {
       await BackgroundFetch.registerTaskAsync(BACKGROUND_SYNC_TASK, {
-        minimumInterval: 2 * 24 * 60, // 2 days in minutes (4320). OS may wake earlier, we gate with 2-day check inside.
+        minimumInterval: 12 * 60 * 60, // seconds. Wakes twice a day; doSync skips until 2 days have passed.
         stopOnTerminate: false,
         startOnBoot: true,
       });
-      console.log("[BackgroundSync] Registered with 2-day interval");
+      console.log("[BackgroundSync] Registered");
     } else {
       console.log("[BackgroundSync] Already registered");
     }

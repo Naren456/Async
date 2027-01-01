@@ -3,6 +3,8 @@ import { Platform } from "react-native";
 
 const SYNC_CHANNEL_ID = "sync-progress";
 const SYNC_NOTIFICATION_ID = "sync-progress";
+// Show immediately, on the quiet channel (Android reads the channel from the trigger, not the content)
+const NOW = Platform.OS === "android" ? { channelId: SYNC_CHANNEL_ID } : null;
 
 export async function ensureSyncChannel() {
   if (Platform.OS !== "android") return;
@@ -26,9 +28,8 @@ export async function showSystemSyncStart() {
       body: "0% • Fetching your latest assignments",
       sticky: true,
       autoDismiss: false,
-      ...(Platform.OS === "android" ? { channelId: SYNC_CHANNEL_ID } : {}),
     } as any,
-    trigger: null,
+    trigger: NOW,
   });
 }
 
@@ -44,9 +45,8 @@ export async function updateSystemSyncProgress(progress: number, body: string) {
       body: `${Math.round(progress)}% • ${body}`,
       sticky: progress < 100,
       autoDismiss: progress >= 100,
-      ...(Platform.OS === "android" ? { channelId: SYNC_CHANNEL_ID } : {}),
     } as any,
-    trigger: null,
+    trigger: NOW,
   });
 }
 
@@ -58,9 +58,8 @@ export async function hideSystemSyncProgress(finalBody = "All caught up ✓") {
     content: {
       title: "Sync complete",
       body: finalBody,
-      ...(Platform.OS === "android" ? { channelId: SYNC_CHANNEL_ID } : {}),
     } as any,
-    trigger: null,
+    trigger: NOW,
   });
   // Auto-dismiss done notification after 3s is handled by system
 }
@@ -72,8 +71,7 @@ export async function showSystemSyncError(message: string) {
     content: {
       title: "Sync failed",
       body: message,
-      ...(Platform.OS === "android" ? { channelId: SYNC_CHANNEL_ID } : {}),
     } as any,
-    trigger: null,
+    trigger: NOW,
   });
 }

@@ -4,6 +4,7 @@ import { ENDPOINTS } from '../endpoints';
 export const UploadNote = async (formData) => {
   try {
     const response = await client.post(ENDPOINTS.NOTES.UPLOAD, formData, {
+      timeout: 120000, // PDFs take longer than the default 15s on a slow connection
       headers: {
         'Content-Type': undefined,
       },

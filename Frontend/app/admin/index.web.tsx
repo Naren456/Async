@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Text, View, TouchableOpacity, ScrollView } from "react-native";
+import { Text, View, TouchableOpacity } from "react-native";
 import { WebLayout } from "../../components/web/WebLayout";
 import { Users, BookOpen, Calendar, BarChart3, Plus, Send } from "lucide-react-native";
 import { useRouter } from "expo-router";
@@ -7,8 +7,9 @@ import { GetAdminStats } from "../../api/apiCall";
 
 export default function AdminWeb() {
   const router=useRouter();
-  const [stats,setStats]=useState({totalUsers:0,totalSubjects:0,totalAssignments:0,activeCohorts:0});
-  useEffect(()=>{ GetAdminStats().then(setStats).catch(()=>setStats({totalUsers:150,totalSubjects:25,totalAssignments:45,activeCohorts:8})); },[]);
+  const [stats,setStats]=useState<any>({});
+  const [error,setError]=useState("");
+  useEffect(()=>{ GetAdminStats().then(setStats).catch(()=>setError("Could not load statistics.")); },[]);
   const cards=[
     {label:"Total Users", value:stats.totalUsers, icon:Users, color:"#3B82F6"},
     {label:"Subjects", value:stats.totalSubjects, icon:BookOpen, color:"#10B981"},
@@ -17,11 +18,12 @@ export default function AdminWeb() {
   ];
   return (
     <WebLayout title="Admin Dashboard" subtitle="Overview of your institution">
+      {!!error && <Text className="text-red-400 mb-4">{error}</Text>}
       <View className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {cards.map(c=>(
           <View key={c.label} className="bg-[#101216] border border-white/10 rounded-2xl p-5">
             <Text className="text-gray-400 text-xs tracking-widest uppercase">{c.label}</Text>
-            <Text className="text-white text-3xl font-bold mt-2">{c.value}</Text>
+            <Text className="text-white text-3xl font-bold mt-2">{c.value??"—"}</Text>
             <View className="mt-3 w-10 h-10 rounded-xl items-center justify-center" style={{backgroundColor:c.color+"20"}}><c.icon size={18} color={c.color}/></View>
           </View>
         ))}

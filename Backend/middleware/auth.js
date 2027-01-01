@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import prisma from "../config/db.js";
 
@@ -11,9 +12,6 @@ export const authenticate = (req, res, next) => {
     token = authHeader.split(" ")[1];
   } else if (req.cookies?.token) {
     token = req.cookies.token;
-  } else if (req.headers.cookie) {
-    const match = req.headers.cookie.match(/(?:^|;\s*)token=([^;]+)/);
-    if (match) token = decodeURIComponent(match[1]);
   }
   
   if (!token) return res.status(401).json({ message: "No token provided" });
@@ -26,6 +24,21 @@ export const authenticate = (req, res, next) => {
   } catch (err) {
     return res.status(401).json({ message: "Invalid or expired token" });
   }
+};
+
+// For scheduled jobs: Vercel Cron and GitHub Actions send "Authorization: Bearer <CRON_SECRET>"
+export const requireCronSecret = (req, res, next) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    console.error("CRON_SECRET is not set - rejecting cron request");
+    return res.status(503).json({ message: "Cron is not configured" });
+  }
+  const received = Buffer.from(req.headers.authorization || "");
+  const expected = Buffer.from(`Bearer ${secret}`);
+  if (received.length !== expected.length || !crypto.timingSafeEqual(received, expected)) {
+    return res.status(401).json({ message: "Unauthorized" });
+  }
+  next();
 };
 
 // Admin role check middleware - compose after authenticate to avoid double verification
@@ -48,24 +61,10 @@ export const requireAdmin = async (req, res, next) => {
   }
   
   try {
-    // Use role from token if available to avoid DB hit, otherwise fetch
-    let role = req.userRole;
-    if (!role) {
-      const user = await prisma.user.findUnique({
-        where: { id: req.user },
-        select: { role: true }
-      });
-      role = user?.role;
-    }
-
-    if (!role || role !== 'TEACHER') {
-      // Fallback DB check in case token role is stale
-      if (req.userRole) {
-        const fresh = await prisma.user.findUnique({ where: { id: req.user }, select: { role: true } });
-        if (!fresh || fresh.role !== 'TEACHER') return res.status(403).json({ message: "Admin access required" });
-      } else {
-        return res.status(403).json({ message: "Admin access required" });
-      }
+    // Always ask the DB: tokens live for 90 days, so their role can be out of date
+    const user = await prisma.user.findUnique({ where: { id: req.user }, select: { role: true } });
+    if (user?.role !== 'TEACHER') {
+      return res.status(403).json({ message: "Admin access required" });
     }
 
     next();

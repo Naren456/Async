@@ -8,7 +8,6 @@ export default {
   icon: "./assets/images/icon.png",
   scheme: "async",
   userInterfaceStyle: "automatic",
-  newArchEnabled: true,
 
   ios: {
     supportsTablet: true,
@@ -23,15 +22,15 @@ export default {
 
   android: {
     adaptiveIcon: {
-      backgroundColor: "#E6F4FE",
-      foregroundImage: "./assets/images/adaptive-icon.png"
+      backgroundColor: "#0C69FC",
+      foregroundImage: "./assets/images/adaptive-icon.png",
+      monochromeImage: "./assets/images/adaptive-icon.png" // for Android's themed icons
     },
     predictiveBackGestureEnabled: false,
     versionCode: process.env.APP_VERSION_CODE ? Number(process.env.APP_VERSION_CODE) : 1,
     package: "com.narendra.async",
     googleServicesFile: "./google-services.json",
-    permissions: ["RECEIVE_BOOT_COMPLETED", "WAKE_LOCK"],
-    useNextNotificationsApi: true
+    permissions: ["RECEIVE_BOOT_COMPLETED", "WAKE_LOCK"]
   },
 
   web: {
@@ -49,14 +48,11 @@ export default {
     [
       "expo-splash-screen",
       {
-        "image": "./assets/images/splash-icon-light.png",
-        "imageWidth": 200,
+        // The app is always dark, so light and dark mode share one splash
+        "image": "./assets/images/splash-logo.png",
+        "imageWidth": 140,
         "resizeMode": "contain",
-        "backgroundColor": "#ffffff",
-        "dark": {
-          "image": "./assets/images/splash-icon-dark.png",
-          "backgroundColor": "#000000"
-        }
+        "backgroundColor": "#08090B"
       }
     ],
     [

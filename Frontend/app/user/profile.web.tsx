@@ -1,22 +1,16 @@
-import React, { useState } from "react";
-import { Text, View, TouchableOpacity, Alert } from "react-native";
-import { useSelector, useDispatch } from "react-redux";
+import React from "react";
+import { Text, View, TouchableOpacity } from "react-native";
+import { Alert } from "../../utils/alert";
+import { useSelector } from "react-redux";
 import { WebLayout } from "../../components/web/WebLayout";
-import { User, Mail, GraduationCap, LogOut, Edit3 } from "lucide-react-native";
+import { User, LogOut, Edit3 } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { clearUser } from "../../store/reducer";
-import * as SecureStore from "../../utils/secureStore";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { signOut } from "../../utils/session";
 
 export default function ProfileWeb() {
   const user=useSelector((s:any)=>s.user);
   const router=useRouter();
-  const dispatch=useDispatch();
-  const logout=async()=>{
-    await SecureStore.deleteItemAsync("authToken"); await SecureStore.deleteItemAsync("userProfile");
-    const keys=await AsyncStorage.getAllKeys(); const ck=keys.filter(k=>k.startsWith("cached_")); if(ck.length) await AsyncStorage.multiRemove(ck);
-    dispatch(clearUser()); router.replace("/welcome");
-  };
+  const logout=async()=>{ await signOut(); router.replace("/welcome"); };
   return (
     <WebLayout title="Profile" subtitle="Manage your account">
       <View className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-5xl">
@@ -34,7 +28,7 @@ export default function ProfileWeb() {
               {label:"Cohort", value:user?.cohortNo||"—"},
               {label:"Semester", value:user?.semester||"—"},
               {label:"Term", value:user?.term||"—"},
-              {label:"CGR", value:user?.cgr||"—"},
+              {label:"CGR", value:user?.cgr??"—"},
               {label:"Tone", value:user?.notificationTone||"friendly"},
             ].map(i=>(
               <View key={i.label} className="bg-[#0B0C0F] border border-white/5 rounded-xl p-4">

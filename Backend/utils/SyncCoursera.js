@@ -4,9 +4,11 @@ import { fetchUpcomingAssignmentsGrouped } from "../utils/icsParser.js";
 /**
  * Sync Coursera assignments for a given cohort
  * Adds new assignments and updates existing ones if dueDate or link changes
+ * Returns a summary; never throws, so one failing cohort doesn't block the others
  */
 export async function syncCohortAssignments(cohortNo) {
   console.log(`🔄 Syncing assignments for cohort ${cohortNo}...`);
+  const result = { cohortNo, ok: true, added: 0, updated: 0, unchanged: 0, skipped: 0 };
 
   try {
     const groupedAssignments = await fetchUpcomingAssignmentsGrouped(cohortNo);
@@ -26,11 +28,18 @@ export async function syncCohortAssignments(cohortNo) {
     };
 
     for (const assignment of assignmentsList) {
+      // Coursera gradebook entries, not real work
+      if (/^marks placeholder$/i.test(assignment.title.trim())) {
+        result.skipped++;
+        continue;
+      }
+
       const dueDate = new Date(assignment.isoDate);
 
       // Skip past assignments
       if (dueDate < today) {
         if (process.env.NODE_ENV !== "production") console.log(`⏭ Skipping past assignment '${assignment.title}' with dueDate ${dueDate}`);
+        result.skipped++;
         continue;
       }
 
@@ -41,6 +50,7 @@ export async function syncCohortAssignments(cohortNo) {
 
       if (!subject) {
         console.warn(`⚠️ Subject not found for assignment "${assignment.title}" → skipping`);
+        result.skipped++;
         continue;
       }
 
@@ -69,10 +79,14 @@ export async function syncCohortAssignments(cohortNo) {
             data: {
               dueDate,
               link: assignment.link || "",
+              // A new deadline needs new reminders
+              ...(dueDateChanged && { notificationSentAt: null }),
             },
           });
+          result.updated++;
         } else {
           console.log(`ℹ️ Assignment "${assignment.title}" already up-to-date → skipping`);
+          result.unchanged++;
         }
       } else {
         // --- Add new assignment ---
@@ -86,23 +100,29 @@ export async function syncCohortAssignments(cohortNo) {
             subjectCode,
           },
         });
+        result.added++;
       }
     }
 
     console.log(`✅ Finished syncing cohort ${cohortNo}`);
   } catch (err) {
     console.error(`❌ Error syncing cohort ${cohortNo}:`, err);
+    result.ok = false;
   }
+  return result;
 }
 
 /** --- Main sync for all cohorts --- */
 export async function main({ exitAfterSync = true } = {}) {
   const cohortsToSync = [4, 6]; // Add more cohorts if needed
+  const results = [];
   for (const cohort of cohortsToSync) {
-    await syncCohortAssignments(cohort);
+    results.push(await syncCohortAssignments(cohort));
   }
-  console.log("🌟 All cohorts synced!");
-  if (exitAfterSync) process.exit(0);
+  const ok = results.every((r) => r.ok);
+  console.log(ok ? "🌟 All cohorts synced!" : "⚠️ Sync finished with errors");
+  if (exitAfterSync) process.exit(ok ? 0 : 1);
+  return results;
 }
 
 

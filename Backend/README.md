@@ -37,6 +37,7 @@ The backend service for the ASync mobile application, providing APIs for user au
     DATABASE_URL="postgresql://user:password@host/dbname?sslmode=require"
     JWT_SECRET="your_jwt_secret_key"
     GOOGLE_CLIENT_ID="your_google_client_id"
+    CRON_SECRET="long_random_string"
     ```
 
 4.  **Database Migration**:
@@ -65,6 +66,16 @@ The backend service for the ASync mobile application, providing APIs for user au
 - `middleware/`: Auth and error handling middleware.
 - `cron/`: Scheduled tasks for assignment reminders.
 - `jobs/`: Background jobs.
+
+## ⏰ Assignment Sync
+
+Coursera assignments are synced by `GET /api/coursera/sync`, which requires `Authorization: Bearer <CRON_SECRET>`.
+
+- **Hourly**: `.github/workflows/sync-assignments.yml`
+- **Daily fallback**: Vercel Cron in `vercel.json` (Vercel Hobby rejects anything more frequent than daily)
+- **Non-Vercel hosting / local**: `node-cron` in `jobs/syncAssignment.js`
+
+Set the same `CRON_SECRET` in the Vercel project's environment variables and in the GitHub repo's Actions secrets.
 
 ## 🔗 Key Endpoints
 

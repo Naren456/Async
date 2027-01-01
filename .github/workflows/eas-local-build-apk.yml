@@ -1,0 +1,138 @@
+name: EAS Local Build Android APK
+
+# Started by hand from the GitHub "Actions" tab.
+# Runs "eas build --local": the APK is compiled on the GitHub runner, so it doesn't use
+# Expo's cloud build quota or queue. It is still signed with the keystore stored on EAS,
+# so it installs over APKs signed with that same key.
+# The APK is then published as a new GitHub Release with your description.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "App version (e.g. 1.2.0, no leading v)"
+        required: true
+        type: string
+      profile:
+        description: "EAS build profile"
+        required: true
+        default: production-apk
+        type: choice
+        options:
+          - production-apk
+          - preview
+      description:
+        description: "Release description: what's new in this version"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark as a pre-release (not shown as the latest version)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # needed to publish the release
+
+# One build at a time: builds share the version code counter on EAS
+concurrency:
+  group: eas-local-build-apk
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: ./Frontend
+    env:
+      VERSION: ${{ inputs.version }}
+      APP_VERSION: ${{ inputs.version }} # read by app.config.js
+      # Don't add EXPO_PUBLIC_* here. They come from eas.json and the EAS environment variables,
+      # and a local build lets the runner's values win, so a missing secret would blank them.
+    steps:
+      - name: Check inputs and secrets
+        working-directory: .
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 1.2.0"; exit 1
+          fi
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::The EXPO_TOKEN secret is missing. Create a token on expo.dev and add it to the repository's Actions secrets."; exit 1
+          fi
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists. Use a higher version."; exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        working-directory: .
+        run: |
+          # Native builds for all CPU types need a lot of space; none of this is used here
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ./Frontend/package-lock.json
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: npm
+
+      # Needed to read app.config.js. EAS installs again inside its own build folder.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build APK on this runner
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          eas build --local \
+            --platform android \
+            --profile "$PROFILE" \
+            --non-interactive \
+            --output "$RUNNER_TEMP/ASync-v$VERSION.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASync-v${{ inputs.version }}
+          path: ${{ runner.temp }}/ASync-v${{ inputs.version }}.apk
+          if-no-files-found: error
+
+      # Passed as environment variables, so quotes or symbols in the description are safe
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESCRIPTION: ${{ inputs.description }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          APK="$RUNNER_TEMP/ASync-v$VERSION.apk"
+          {
+            printf "## What's new\n\n%s\n\n" "$DESCRIPTION"
+            printf "## Install\n\nDownload \`ASync-v%s.apk\` below and open it on your Android phone.\n\n" "$VERSION"
+            printf "Size: %s\n\nSHA-256: \`%s\`\n" "$(du -h "$APK" | cut -f1)" "$(sha256sum "$APK" | cut -d' ' -f1)"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "$APK" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "ASync v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --prerelease="$PRERELEASE"

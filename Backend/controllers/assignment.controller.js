@@ -7,7 +7,7 @@ export const createAssignment = async (req, res) => {
     if (!title || !cohortNo || !subjectCode || !link) {
       return res.status(400).json({ 
         success: false, 
-        message: "Title, description, cohortNo, subjectCode, and link are required" 
+        message: "Title, cohortNo, subjectCode, and link are required" 
       });
     }
 
@@ -18,6 +18,16 @@ export const createAssignment = async (req, res) => {
     console.error("❌ Error creating assignment:", err);
     const status = err.status || 500;
     res.status(status).json({ success: false, message: err.message });
+  }
+};
+
+export const updateAssignment = async (req, res) => {
+  try {
+    const assignment = await assignmentService.updateAssignment(req.params.id, req.body || {});
+    res.json({ success: true, assignment });
+  } catch (err) {
+    console.error("Error updating assignment:", err);
+    res.status(err.status || 500).json({ success: false, message: err.message });
   }
 };
 
@@ -34,7 +44,8 @@ export const getAssignmentsByCohortGrouped = async (req, res) => {
     // Enforce user can only see own cohort unless admin (IDOR)
     const prisma = (await import("../config/db.js")).default;
     const me = await prisma.user.findUnique({ where: { id: userId }, select: { cohortNo: true, role: true } });
-    if (me && me.role !== 'TEACHER' && me.cohortNo !== Number(cohortNo)) {
+    if (!me) return res.status(401).json({ success: false, message: "User not found" });
+    if (me.role !== 'TEACHER' && me.cohortNo !== Number(cohortNo)) {
       return res.status(403).json({ success: false, message: "Forbidden: cohort mismatch" });
     }
     const result = await assignmentService.getAssignmentsByCohort(cohortNo, userId, filter);
@@ -66,17 +77,16 @@ export const deleteAssignment = async (req, res) => {
 
 export const toggleCompletion = async (req,res) => {
   try {
-    const {assignmentId} = req.body;
+    const {assignmentId, completed} = req.body;
     const userId = req.user;
-        console.log("Toggling:", { userId, assignmentId });
     if(!assignmentId){
       return res.status(400).json({success : false , message : "Assignment ID is required"});
     }
-    const result = await assignmentService.toggleAssignmentCompletion(userId,assignmentId);
+    const result = await assignmentService.toggleAssignmentCompletion(userId,assignmentId,completed);
     res.status(200).json({success:true,completed: result.completed});
   }
   catch(err){
     console.error("Toggle Error Details:", err);
-    res.status(500).json({success:false, message : err.message});
+    res.status(err.status || 500).json({success:false, message : err.message});
   }
 }

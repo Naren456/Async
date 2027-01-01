@@ -105,11 +105,12 @@ export const updateSubject = async (subjectId, updates) => {
     if (isNaN(t)) throw { status: 400, message: "Invalid term" };
     data.term = t;
   }
-  const subject = await prisma.subject.update({
-    where: { code: subjectId },
-    data,
-  });
-  return subject;
+  try {
+    return await prisma.subject.update({ where: { code: subjectId }, data });
+  } catch (e) {
+    if (e.code === 'P2025') throw { status: 404, message: "Subject not found" };
+    throw e;
+  }
 };
 
 export const deleteSubject = async (subjectId) => {

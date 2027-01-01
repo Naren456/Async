@@ -5,6 +5,7 @@ import {
   googleSignin, 
   getMe, 
   updatePushToken, 
+  clearPushToken,
   sendTestNotification 
 } from "../controllers/auth.controller.js";
 import express from "express";
@@ -18,5 +19,6 @@ AuthRouter.post("/google", googleSignin);
 AuthRouter.put("/me", authenticate, updateProfile);
 AuthRouter.get("/me", authenticate, getMe);
 AuthRouter.put("/push-token", authenticate, updatePushToken);
+AuthRouter.delete("/push-token", authenticate, clearPushToken);
 AuthRouter.post("/test-notification", authenticate, sendTestNotification);
 export default AuthRouter;
