@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform, Linking } from 'react-native';
+import { IS_FDROID } from '../constants/build';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -53,6 +54,8 @@ export const usePushNotifications = () => {
                 console.log('Notification permission not granted');
                 return;
             }
+
+            if (IS_FDROID) return; // server push needs Google services; local reminders don't
 
             // Learn more about projectId:
             // https://docs.expo.dev/push-notifications/push-notifications-setup/#configure-projectid

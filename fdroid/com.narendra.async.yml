@@ -1,0 +1,67 @@
+# Recipe for F-Droid. To submit, copy it to metadata/com.narendra.async.yml in a fork of
+# https://gitlab.com/fdroid/fdroiddata, and fill in the release commit first.
+AntiFeatures:
+  TetheredNet:
+    en-US: Needs an account on the ASync server, whose address is built in.
+Categories:
+  - Schedule
+  - Science & Education
+License: MIT
+AuthorName: Naren456
+SourceCode: https://github.com/Naren456/Async
+IssueTracker: https://github.com/Naren456/Async/issues
+Changelog: https://github.com/Naren456/Async/releases
+
+AutoName: ASync
+
+RepoType: git
+Repo: https://github.com/Naren456/Async.git
+
+Builds:
+  - versionName: 1.2.0
+    versionCode: 10200
+    commit: 0000000000000000000000000000000000000000
+    subdir: Frontend
+    sudo:
+      - curl -Lo node.tar.gz https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-x64.tar.gz
+      - echo "9d942932535988091034dc94cc5f42b6dc8784d6366df3a36c4c9ccb3996f0c2 node.tar.gz"
+        | sha256sum -c -
+      - tar xzf node.tar.gz --strip-components=1 -C /usr/local/
+    output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    srclibs:
+      - firebase-stub@ce90a956aacda17a85c60577ee443aeb83d876ef
+    prebuild:
+      - npm ci --loglevel=error
+      - node scripts/fdroid-prepare.js $$firebase-stub$$
+      - sed -i -e '/JavaVersion\|jvmToolchain/s/17/21/' node_modules/@react-native/gradle-plugin/*/build.gradle.kts
+        node_modules/@react-native/gradle-plugin/react-native-gradle-plugin/src/main/kotlin/com/facebook/react/utils/JdkConfiguratorUtils.kt
+      - npx expo prebuild --platform android --clean --no-install
+      - sed -i -e '/signingConfig /d' android/app/build.gradle
+      - printf '\norg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g\norg.gradle.workers.max=2\n'
+        >> android/gradle.properties
+    scanignore:
+      - Frontend/node_modules/expo-modules-core/android/ExpoModulesCorePlugin.gradle
+      - Frontend/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - Frontend/node_modules/@react-native-async-storage/async-storage/android/build.gradle
+      - Frontend/node_modules/react-native-blob-util/android/build.gradle
+      - Frontend/node_modules/react-native-pdf/android/build.gradle
+      - Frontend/node_modules/react-native/ReactAndroid/publish.gradle
+      - Frontend/node_modules/react-native-safe-area-context/android/build.gradle
+      - Frontend/node_modules/react-native-screens/android/build.gradle
+      - Frontend/node_modules/react-native-svg/android/build.gradle
+    scandelete:
+      - Frontend/node_modules
+    build:
+      - cd android/app
+      - gradle assembleRelease
+    ndk: 27.1.12297006
+
+MaintainerNotes: The com.google.firebase classes come from the firebase-stub srclib.
+  Only reminders scheduled on the phone are used. scripts/fdroid-prepare.js removes
+  Google sign-in, expo-updates and the Play install referrer.
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
+UpdateCheckData: Frontend/app.config.js|APP_VERSION_CODE\W+(\d+)|.|APP_VERSION\W+"([^"]+)"
+CurrentVersion: 1.2.0
+CurrentVersionCode: 10200

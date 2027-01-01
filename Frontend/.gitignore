@@ -55,3 +55,7 @@ google-services.json.env
 .vscode
 
 
+
+# Play signing files: never commit
+play-signing.zip
+pepk.jar

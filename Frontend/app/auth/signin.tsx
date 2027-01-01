@@ -15,6 +15,7 @@ import { StatusBar } from "expo-status-bar";
 import { Formik } from "formik";
 import * as Yup from "yup";
 import { BookOpen, Mail, Lock, Eye, EyeOff } from "lucide-react-native";
+import { IS_FDROID } from "../../constants/build";
 import { AuthsignIn, AuthGoogleSignIn } from "../../api/apiCall";
 import { useDispatch } from "react-redux";
 import { setUser } from "../../store/reducer";
@@ -368,6 +369,7 @@ export default function SignIn() {
                 </TouchableOpacity>
 
                 {/* Google Sign In Button */}
+                {!IS_FDROID && (
                 <View className="mb-6">
                   <TouchableOpacity
                     onPress={onGoogleButtonPress}
@@ -405,6 +407,7 @@ export default function SignIn() {
                     </LinearGradient>
                   </TouchableOpacity>
                 </View>
+                )}
 
                 {/* Sign Up Link */}
                 <TouchableOpacity

@@ -12,6 +12,7 @@ import { UpdatePushToken } from "../api/apiCall";
 import { useEffect } from "react";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { Platform } from "react-native";
+import { IS_FDROID } from "../constants/build";
 import { setSessionExpiredHandler } from "../api/client";
 import { clearSession } from "../utils/session";
 import { registerBackgroundSync, setBackgroundUser } from "../utils/backgroundSync";
@@ -123,7 +124,7 @@ function AppLayout() {
   }, [user?.id, user?.cohortNo]);
 
   useEffect(() => {
-    if (Platform.OS === "web") return; // Web uses expo-auth-session, not native GoogleSignin
+    if (Platform.OS === "web" || IS_FDROID) return; // Web uses expo-auth-session, not native GoogleSignin
     try {
       const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
       const iosClientId = process.env.EXPO_PUBLIC_IOS_CLIENT_ID;

@@ -1,4 +1,4 @@
-export default {
+const config = {
   name: "ASync",
   slug: "A_Sync",
   owner: "narendra78",
@@ -27,7 +27,9 @@ export default {
       monochromeImage: "./assets/images/adaptive-icon.png" // for Android's themed icons
     },
     predictiveBackGestureEnabled: false,
-    versionCode: process.env.APP_VERSION_CODE ? Number(process.env.APP_VERSION_CODE) : 1,
+    // F-Droid reads this number and the version above: raise both for every release.
+    // EAS builds ignore it and use their own counter.
+    versionCode: Number(process.env.APP_VERSION_CODE || 10200),
     package: "com.narendra.async",
     googleServicesFile: "./google-services.json",
     permissions: ["RECEIVE_BOOT_COMPLETED", "WAKE_LOCK"]
@@ -95,3 +97,13 @@ export default {
     }
   }
 };
+
+// The F-Droid build can't contain Google services or download its own updates
+if (process.env.EXPO_PUBLIC_FDROID === "1") {
+  delete config.android.googleServicesFile;
+  delete config.runtimeVersion;
+  delete config.updates;
+  config.plugins = config.plugins.filter((p) => ![p].flat()[0].includes("google-signin"));
+}
+
+export default config;

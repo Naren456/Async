@@ -1,0 +1,13 @@
+ASync helps college students keep track of assignments, deadlines and course notes.
+
+Features:
+
+* See upcoming and overdue assignments for your cohort
+* Get reminders on your phone before each deadline
+* Mark assignments as done
+* Read course notes as PDFs, sorted by semester and term
+* Open your saved assignments offline
+
+You need an account with a supported college email address. The app works with the ASync server.
+
+This version has no Google sign-in, server push notifications or automatic updates. Sign in with your email and password.

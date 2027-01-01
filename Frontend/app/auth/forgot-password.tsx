@@ -1,3 +1,4 @@
+import { IS_FDROID } from "../../constants/build";
 import React, { useState } from "react";
 import {
   Text,
@@ -34,7 +35,9 @@ export default function ForgotPassword() {
 
     const handleResetPassword = () => {
         // There is no reset email yet. Google sign-in reaches the same account, as it is matched by email.
-        showToast("Password reset isn't available yet. Sign in with Google using this email instead.", "info");
+        showToast(IS_FDROID
+            ? "Password reset isn't available yet. Use Google sign-in on the ASync website."
+            : "Password reset isn't available yet. Sign in with Google using this email instead.", "info");
     };
 
     return (

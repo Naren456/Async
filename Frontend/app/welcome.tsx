@@ -18,6 +18,7 @@ import {
   statusCodes,
 } from "@react-native-google-signin/google-signin";
 
+import { IS_FDROID } from "../constants/build";
 import { AuthGoogleSignIn } from "../api/apiCall";
 import { DataManager } from "../utils/DataManager";
 import { setUser } from "../store/reducer";
@@ -204,7 +205,15 @@ export default function Welcome() {
             </Text>
 
             <View className="w-full max-w-sm mt-14">
-              {/* Google Button */}
+              {IS_FDROID ? (
+                <TouchableOpacity
+                  onPress={() => router.push("/auth/signin")}
+                  activeOpacity={0.9}
+                  className="bg-white items-center rounded-2xl py-4"
+                >
+                  <Text className="text-gray-900 font-bold text-lg">Sign in with email</Text>
+                </TouchableOpacity>
+              ) : (
               <TouchableOpacity
                 onPress={onGoogleButtonPress}
                 disabled={isGoogleLoading}
@@ -235,6 +244,7 @@ export default function Welcome() {
                   </>
                 )}
               </TouchableOpacity>
+              )}
             </View>
           </View>
         </SafeAreaView>
